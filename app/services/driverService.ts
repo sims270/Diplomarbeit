@@ -27,3 +27,20 @@ export async function getDrivers(): Promise<Driver[]> {
 
   return data.drivers ?? [];
 }
+
+/**
+ * Gespeichertes Passwort eines Fahrers (supabase/migrations/
+ * 20261130100000_store_driver_password.sql). Lesen darf nur der Chef.
+ * `null`, wenn keines gespeichert ist — etwa bei Fahrern, deren Passwort
+ * seit dem Einführen der Tabelle nicht neu vergeben wurde.
+ */
+export async function getDriverPassword(driverId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('driver_passwords')
+    .select('password')
+    .eq('user_id', driverId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return (data?.password as string | undefined) ?? null;
+}

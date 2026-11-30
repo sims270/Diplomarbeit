@@ -7,7 +7,7 @@ import { type AppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert } from '@/lib/alert';
 import { isoToGerman } from '@/lib/dateFormat';
-import { openEmailDraft } from '@/lib/credentialsEmail';
+import { loginUrl, openEmailDraft } from '@/lib/credentialsEmail';
 import { Modal, Platform, Share, StyleSheet, Text, View } from 'react-native';
 
 export interface AccessCredentials {
@@ -32,11 +32,16 @@ export function AccessCredentialsModal({ credentials, onClose }: AccessCredentia
   const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
 
+  // Mit Adresse der Anmeldeseite: Ohne sie weiß der fremde Fahrer nicht,
+  // wo er die Daten eingeben soll.
   const buildMessage = (creds: AccessCredentials) =>
-    t('externalAccess', 'shareMessage')
-      .replace('{username}', creds.username)
-      .replace('{password}', creds.password)
-      .replace('{expiresOn}', isoToGerman(creds.expiresOn));
+    [
+      t('externalAccess', 'shareMessage')
+        .replace('{username}', creds.username)
+        .replace('{password}', creds.password)
+        .replace('{expiresOn}', isoToGerman(creds.expiresOn)),
+      `${t('externalAccess', 'shareOrderLogin')} ${loginUrl()}`,
+    ].join('\n');
 
   // Neue Mail in Outlook, siehe lib/credentialsEmail.ts.
   const handleEmail = async () => {

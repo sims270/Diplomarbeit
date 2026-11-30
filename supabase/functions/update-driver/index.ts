@@ -84,8 +84,8 @@ Deno.serve(async (req) => {
   }
 
   if (password) {
-    if (password.length < 8) {
-      return json({ error: "Password must be at least 8 characters" }, 400);
+    if (password.length < 6) {
+      return json({ error: "Password must be at least 6 characters" }, 400);
     }
     updates.password = password;
   }
@@ -106,6 +106,19 @@ Deno.serve(async (req) => {
         return json({ error: "That username is already taken" }, 400);
       }
       return internalError("update-driver", updateError);
+    }
+  }
+
+  // Gespeichertes Passwort nachziehen (20261130100000_store_driver_password.sql).
+  // Scheitert das, den alten Eintrag löschen: Ein veraltetes Passwort
+  // anzuzeigen wäre schlimmer als gar keines.
+  if (updates.password) {
+    const { error: passwordError } = await adminClient
+      .from("driver_passwords")
+      .upsert({ user_id: userId, password: updates.password, updated_at: new Date().toISOString() });
+    if (passwordError) {
+      console.error("[update-driver] store password", passwordError);
+      await adminClient.from("driver_passwords").delete().eq("user_id", userId);
     }
   }
 

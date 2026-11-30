@@ -27,6 +27,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { PasswordInput } from '@/components/PasswordInput';
 
 /**
  * Chef-Konten anlegen und entfernen. Ein Chef-Konto sieht und darf alles —
@@ -85,18 +86,18 @@ export default function ChefBossesScreen() {
   };
 
   const handleCreate = async () => {
-    if (!username.trim() || !password) {
+    if (!username.trim() || !password.trim()) {
       showAlert(t('common', 'error'), t('chefBosses', 'fillFields'));
       return;
     }
-    if (password.length < 8) {
+    if (password.trim().length < 6) {
       showAlert(t('common', 'error'), t('chefBosses', 'passwordTooShort'));
       return;
     }
 
     setBusy(true);
     try {
-      await createBoss(username, password, name);
+      await createBoss(username, password.trim(), name);
       setUsername('');
       setName('');
       setPassword('');
@@ -235,14 +236,13 @@ export default function ChefBossesScreen() {
             />
 
             <Text style={styles.fieldLabel}>{t('chefBosses', 'passwordLabel')}</Text>
-            <TextInput
+            <PasswordInput
               placeholderTextColor={c.placeholder}
               keyboardAppearance={scheme}
               style={styles.input}
               placeholder={t('chefBosses', 'passwordPlaceholder')}
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
               autoCapitalize="none"
               editable={!busy}
             />

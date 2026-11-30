@@ -10,6 +10,7 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, TextInput } from "react-native";
 import { homeRouteFor, useAuth } from "../context/AuthContext";
+import { PasswordInput } from '@/components/PasswordInput';
 
 export default function LoginScreen() {
   const styles = useThemedStyles(createStyles);
@@ -39,7 +40,19 @@ export default function LoginScreen() {
       return;
     }
 
-    const result = await login(username.trim(), password);
+    let result = await login(username.trim(), password);
+
+    // Beim Kopieren aus einer Mail kommt oft ein Leerzeichen oder
+    // Zeilenumbruch mit. Neue Passwörter werden ohne Rand gespeichert, ältere
+    // vielleicht mit — deshalb zuerst wie getippt, dann ohne Rand.
+    if (
+      !result.success &&
+      !result.isNetworkError &&
+      password.trim() !== password &&
+      result.error?.toLowerCase().includes("invalid login credentials")
+    ) {
+      result = await login(username.trim(), password.trim());
+    }
 
     if (!result.success) {
       // "Invalid login credentials" ist der eine Fall, den ein freundlicher
@@ -108,7 +121,7 @@ export default function LoginScreen() {
           autoComplete="username"
         />
 
-        <TextInput
+        <PasswordInput
           placeholderTextColor={c.placeholder}
           keyboardAppearance={scheme}
           style={[
@@ -122,7 +135,6 @@ export default function LoginScreen() {
           placeholder={t("login", "passwordPlaceholder")}
           value={password}
           onChangeText={setPassword}
-          secureTextEntry
           editable={!isLoading}
           autoCapitalize="none"
           autoComplete="password"

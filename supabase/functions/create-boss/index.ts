@@ -47,8 +47,8 @@ Deno.serve(async (req) => {
     );
   }
   // Strenger als bei Fahrern (6): Ein Chef-Konto kommt an alle Daten.
-  if (password.length < 8) {
-    return json({ error: "Password must be at least 8 characters" }, 400);
+  if (password.length < 6) {
+    return json({ error: "Password must be at least 6 characters" }, 400);
   }
 
   const { data, error: createError } = await adminClient.auth.admin.createUser({

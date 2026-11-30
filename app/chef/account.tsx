@@ -17,6 +17,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { PasswordInput } from '@/components/PasswordInput';
 
 /**
  * Eigenes Konto des Chefs: Anzeigename und Passwort. Benutzername und Rolle
@@ -60,18 +61,18 @@ export default function ChefAccountScreen() {
   };
 
   const handleChangePassword = async () => {
-    if (newPassword.length < 8) {
+    if (newPassword.trim().length < 6) {
       showAlert(t('common', 'error'), t('chefProfile', 'passwordTooShort'));
       return;
     }
-    if (newPassword !== repeatPassword) {
+    if (newPassword.trim() !== repeatPassword.trim()) {
       showAlert(t('common', 'error'), t('chefProfile', 'passwordMismatch'));
       return;
     }
 
     setBusy('password');
     try {
-      await changeOwnPassword(user?.username ?? '', currentPassword, newPassword);
+      await changeOwnPassword(user?.username ?? '', currentPassword, newPassword.trim());
       setCurrentPassword('');
       setNewPassword('');
       setRepeatPassword('');
@@ -149,39 +150,36 @@ export default function ChefAccountScreen() {
               <Text style={styles.subSectionTitle}>{t('chefProfile', 'passwordSection')}</Text>
 
               <Text style={styles.fieldLabel}>{t('chefProfile', 'currentPasswordLabel')}</Text>
-              <TextInput
+              <PasswordInput
                 placeholderTextColor={c.placeholder}
                 keyboardAppearance={scheme}
                 style={styles.input}
                 value={currentPassword}
                 onChangeText={setCurrentPassword}
-                secureTextEntry
                 autoCapitalize="none"
                 autoComplete="current-password"
                 editable={!isBusy}
               />
 
               <Text style={styles.fieldLabel}>{t('chefProfile', 'newPasswordLabel')}</Text>
-              <TextInput
+              <PasswordInput
                 placeholderTextColor={c.placeholder}
                 keyboardAppearance={scheme}
                 style={styles.input}
                 value={newPassword}
                 onChangeText={setNewPassword}
-                secureTextEntry
                 autoCapitalize="none"
                 autoComplete="new-password"
                 editable={!isBusy}
               />
 
               <Text style={styles.fieldLabel}>{t('chefProfile', 'repeatPasswordLabel')}</Text>
-              <TextInput
+              <PasswordInput
                 placeholderTextColor={c.placeholder}
                 keyboardAppearance={scheme}
                 style={styles.input}
                 value={repeatPassword}
                 onChangeText={setRepeatPassword}
-                secureTextEntry
                 autoCapitalize="none"
                 autoComplete="new-password"
                 editable={!isBusy}

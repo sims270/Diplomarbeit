@@ -181,7 +181,7 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
         .replace('{username}', creds.username)
         .replace('{password}', creds.password)
         .replace('{expiresOn}', isoToGerman(creds.expiresOn)),
-      ...(link ? [`${t('externalAccess', 'shareOrderLogin')} ${link}`] : []),
+      `${t('externalAccess', 'shareOrderLogin')} ${link}`,
     ].join('\n');
 
     const opened = await openEmailDraft(

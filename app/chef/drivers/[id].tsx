@@ -1,4 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { getDriverPassword } from '@/app/services/driverService';
 import {
   formatVehicle,
   getActiveVehicles,
@@ -25,6 +26,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { PasswordInput } from '@/components/PasswordInput';
 
 export default function EditDriverScreen() {
   const styles = useThemedStyles(createStyles);
@@ -41,6 +43,8 @@ export default function EditDriverScreen() {
   const [username, setUsername] = useState(params.username ?? '');
   const [licensePlate, setLicensePlate] = useState(params.licensePlate ?? '');
   const [newPassword, setNewPassword] = useState('');
+  // undefined = lädt noch, null = nicht gespeichert
+  const [currentPassword, setCurrentPassword] = useState<string | null | undefined>(undefined);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [isPlatePickerOpen, setIsPlatePickerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -53,6 +57,13 @@ export default function EditDriverScreen() {
       .then(setVehicles)
       .catch(() => setVehicles([]));
   }, []);
+
+  useEffect(() => {
+    // Nur Anzeige: Scheitert das Laden, gilt es als "nicht gespeichert".
+    getDriverPassword(driverId)
+      .then(setCurrentPassword)
+      .catch(() => setCurrentPassword(null));
+  }, [driverId]);
 
   const selectedVehicle = vehicles.find((vehicle) => vehicle.plate === licensePlate);
 
@@ -69,7 +80,7 @@ export default function EditDriverScreen() {
       return;
     }
 
-    if (newPassword.trim() && newPassword.trim().length < 8) {
+    if (newPassword.trim() && newPassword.trim().length < 6) {
       showAlert(t('common', 'error'), t('editDriver', 'alertPasswordTooShort'));
       return;
     }
@@ -177,15 +188,29 @@ export default function EditDriverScreen() {
             <Text style={styles.comboChevron}>▾</Text>
           </FluidPressable>
 
+          <Text style={styles.label}>{t('editDriver', 'currentPasswordLabel')}</Text>
+          {currentPassword === undefined ? (
+            <ActivityIndicator style={styles.passwordLoading} color={c.tint} />
+          ) : currentPassword === null ? (
+            <Text style={styles.passwordUnknown}>{t('editDriver', 'currentPasswordUnknown')}</Text>
+          ) : (
+            <PasswordInput
+              keyboardAppearance={scheme}
+              style={styles.input}
+              value={currentPassword}
+              readOnly
+              autoCapitalize="none"
+            />
+          )}
+
           <Text style={styles.label}>{t('editDriver', 'newPasswordLabel')}</Text>
-          <TextInput
+          <PasswordInput
             placeholderTextColor={c.placeholder}
             keyboardAppearance={scheme}
             style={styles.input}
             placeholder={t('editDriver', 'newPasswordPlaceholder')}
             value={newPassword}
             onChangeText={setNewPassword}
-            secureTextEntry
             editable={!isSaving}
             autoCapitalize="none"
           />
@@ -333,6 +358,15 @@ const createStyles = (theme: AppTheme) => {
       ...Typography.title3,
       marginBottom: Spacing.md,
       color: c.text,
+    },
+    passwordLoading: {
+      alignSelf: 'flex-start',
+      marginBottom: Spacing.sm,
+    },
+    passwordUnknown: {
+      ...Typography.footnote,
+      color: c.textSecondary,
+      marginBottom: Spacing.sm,
     },
     label: {
       ...Typography.caption1,

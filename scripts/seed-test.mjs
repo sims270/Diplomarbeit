@@ -6,7 +6,7 @@
 // Zugangsdaten nur lokal in .env.test.local (steht in .gitignore):
 //   TEST_SUPABASE_URL=https://<test-ref>.supabase.co
 //   TEST_SUPABASE_SECRET_KEY=sb_secret_...   (Secret key des TEST-Projekts)
-//   TEST_ACCOUNT_PASSWORD=...                (mind. 8 Zeichen, für alle Testkonten)
+//   TEST_ACCOUNT_PASSWORD=...                (mind. 6 Zeichen, für alle Testkonten)
 //
 // Schutz: Das Skript bricht ab, bevor es irgendetwas löscht, wenn die Tabelle
 // public.test_environment_marker fehlt. Die gibt es nur im Test-Projekt, sie
@@ -28,8 +28,8 @@ if (!url || !secretKey || !password) {
     "TEST_SUPABASE_URL, TEST_SUPABASE_SECRET_KEY und TEST_ACCOUNT_PASSWORD müssen in .env.test.local stehen."
   );
 }
-if (password.length < 8) {
-  fail("TEST_ACCOUNT_PASSWORD muss mindestens 8 Zeichen haben.");
+if (password.length < 6) {
+  fail("TEST_ACCOUNT_PASSWORD muss mindestens 6 Zeichen haben.");
 }
 
 const db = createClient(url, secretKey, {

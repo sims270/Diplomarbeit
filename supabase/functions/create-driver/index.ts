@@ -48,8 +48,8 @@ Deno.serve(async (req) => {
       400
     );
   }
-  if (password.length < 8) {
-    return json({ error: "Password must be at least 8 characters" }, 400);
+  if (password.length < 6) {
+    return json({ error: "Password must be at least 6 characters" }, 400);
   }
 
   // Das Kennzeichen ist optional: Der Chef legt einen Fahrer oft an, bevor
@@ -89,6 +89,16 @@ Deno.serve(async (req) => {
   if (profileError) {
     await adminClient.auth.admin.deleteUser(data.user.id);
     return internalError("create-driver", profileError);
+  }
+
+  // Damit der Chef das Passwort später nachschauen kann
+  // (20261130100000_store_driver_password.sql). Scheitert das, funktioniert
+  // das Konto trotzdem, der Chef sieht das Passwort nur nicht.
+  const { error: passwordError } = await adminClient
+    .from("driver_passwords")
+    .upsert({ user_id: data.user.id, password, updated_at: new Date().toISOString() });
+  if (passwordError) {
+    console.error("[create-driver] store password", passwordError);
   }
 
   return json({ success: true, userId: data.user.id });

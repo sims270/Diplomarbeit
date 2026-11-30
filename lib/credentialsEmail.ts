@@ -30,12 +30,15 @@ export async function openEmailDraft(subject: string, body: string): Promise<boo
   }
 }
 
+// Öffentliche Adresse der App (Echtbetrieb), für die App am Handy.
+const PUBLIC_LOGIN_URL = 'https://lsc-itsolutions.net/login';
+
 /**
  * Adresse der Anmeldeseite für die Mail an den fremden Fahrer — im Web die
- * Domain, unter der der Chef die App gerade nutzt. Nativ gibt es keine, dann
- * fehlt die Zeile.
+ * Domain, unter der der Chef die App gerade nutzt (in der Testumgebung also
+ * die Vorschau). Nativ gibt es keine eigene Domain, dann die öffentliche.
  */
-export function loginUrl(): string | null {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+export function loginUrl(): string {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return PUBLIC_LOGIN_URL;
   return `${window.location.origin}/login`;
 }

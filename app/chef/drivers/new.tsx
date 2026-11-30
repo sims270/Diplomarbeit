@@ -25,6 +25,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { PasswordInput } from '@/components/PasswordInput';
 
 export default function CreateDriverScreen() {
   const styles = useThemedStyles(createStyles);
@@ -58,7 +59,7 @@ export default function CreateDriverScreen() {
       return;
     }
 
-    if (password.length < 8) {
+    if (password.trim().length < 6) {
       showAlert(t('common', 'error'), t('createDriver', 'alertPasswordTooShort'));
       return;
     }
@@ -68,7 +69,7 @@ export default function CreateDriverScreen() {
       const { data, error } = await supabase.functions.invoke('create-driver', {
         body: {
           username: username.trim(),
-          password,
+          password: password.trim(),
           licensePlate: licensePlate.trim(),
         },
       });
@@ -114,14 +115,13 @@ export default function CreateDriverScreen() {
             autoCapitalize="none"
           />
 
-          <TextInput
+          <PasswordInput
             placeholderTextColor={c.placeholder}
             keyboardAppearance={scheme}
             style={styles.input}
             placeholder={t('createDriver', 'passwordPlaceholder')}
             value={password}
             onChangeText={setPassword}
-            secureTextEntry
             editable={!isCreating}
             autoCapitalize="none"
           />
