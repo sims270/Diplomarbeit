@@ -58,12 +58,12 @@ export default function DriverDashboardScreen() {
     order.status === 'assigned' || order.status === 'in_progress';
   const assignedCount = monthOrders.filter(isOpenOrder).length;
   const completedCount = monthOrders.filter((order) => order.status === 'completed').length;
+  // Ohne Filter nur, was der Fahrer noch zu erledigen hat. Erledigte
+  // erscheinen erst nach Tippen auf die Kachel "Erledigt".
   const visibleOrders =
-    statusFilter === 'assigned'
-      ? monthOrders.filter(isOpenOrder)
-      : statusFilter === 'completed'
-        ? monthOrders.filter((order) => order.status === 'completed')
-        : monthOrders;
+    statusFilter === 'completed'
+      ? monthOrders.filter((order) => order.status === 'completed')
+      : monthOrders.filter(isOpenOrder);
 
   const loadDriverOrders = useCallback(async () => {
     if (!user?.id) return;
@@ -159,7 +159,7 @@ export default function DriverDashboardScreen() {
             />
           </View>
 
-          {/* Tippen hebt den Status-Filter auf — wieder alle Aufträge des Monats. */}
+          {/* Tippen hebt den Status-Filter auf — wieder die offenen Aufträge des Monats. */}
           {statusFilter !== null && (
             <FluidPressable style={styles.statusFilterChip} onPress={() => setStatusFilter(null)}>
               <Text style={styles.statusFilterChipText}>
