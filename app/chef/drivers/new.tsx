@@ -12,6 +12,7 @@ import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-the
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert } from '@/lib/alert';
+import { functionErrorMessage, WEAK_PASSWORD } from '@/lib/functionError';
 import { supabase } from '@/lib/supabase';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -77,18 +78,19 @@ export default function CreateDriverScreen() {
       // supabase-js only rejects `error` for transport/network failures;
       // our function returns 4xx/5xx bodies with an `error` field on
       // failure, so both cases need checking here.
-      if (error || data?.error) {
-        // Bei einem Fehlerstatus steht die Begründung im Antwort-Body,
-        // error.message sagt nur "non-2xx status code".
-        const body = await error?.context?.json?.().catch(() => null);
-        throw new Error(body?.error ?? data?.error ?? error?.message ?? 'Unknown error');
-      }
+      const failure = await functionErrorMessage(data, error);
+      if (failure) throw new Error(failure);
 
       showAlert(t('common', 'success'), `"${username}" ${t('createDriver', 'alertDriverCreated')}`);
       router.back();
     } catch (error) {
       const message = error instanceof Error ? error.message : undefined;
-      showAlert(t('common', 'error'), message || t('createDriver', 'alertCreateFailed'));
+      showAlert(
+        t('common', 'error'),
+        message === WEAK_PASSWORD
+          ? t('common', 'weakPassword')
+          : message || t('createDriver', 'alertCreateFailed')
+      );
     } finally {
       setIsCreating(false);
     }

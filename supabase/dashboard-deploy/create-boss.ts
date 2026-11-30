@@ -190,9 +190,13 @@ Deno.serve(async (req) => {
   if (createError || !data.user) {
     // Supabase meldet eine doppelte Adresse als "already registered" — aus
     // Sicht des Chefs ist das ein vergebener Benutzername.
+    // Zu kurz oder zu einfach für die Passwort-Regeln unter Authentication.
+    // Als feste Kennung, die App übersetzt sie.
     const message = createError?.message.toLowerCase().includes("already")
       ? "That username is already taken"
-      : "Could not create user";
+      : createError?.code === "weak_password"
+        ? "WEAK_PASSWORD"
+        : "Could not create user";
     console.error("[create-boss]", createError);
     return json({ error: message }, 400);
   }

@@ -13,6 +13,7 @@ import { Radius, Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
+import { WEAK_PASSWORD } from '@/lib/functionError';
 import { showAlert, showConfirm } from '@/lib/alert';
 import { isoToGerman } from '@/lib/dateFormat';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -104,7 +105,11 @@ export default function ChefBossesScreen() {
       showAlert(t('common', 'success'), t('chefBosses', 'created'));
       load();
     } catch (error) {
-      showAlert(t('common', 'error'), error instanceof Error ? error.message : undefined);
+      const message = error instanceof Error ? error.message : undefined;
+      showAlert(
+        t('common', 'error'),
+        message === WEAK_PASSWORD ? t('common', 'weakPassword') : message
+      );
     } finally {
       setBusy(false);
     }

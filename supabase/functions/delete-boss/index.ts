@@ -70,6 +70,16 @@ Deno.serve(async (req) => {
     return json({ error: "CANNOT_DELETE_LAST_BOSS" }, 400);
   }
 
+  // Supabase löscht kein Konto, dem noch Dateien im Storage gehören (etwa
+  // hochgeladene Belege). Die gehören zum Auftrag und bleiben, wie in
+  // delete-driver.
+  const { error: releaseError } = await adminClient.rpc("release_storage_ownership", {
+    uid: userId,
+  });
+  if (releaseError) {
+    return internalError("delete-boss", releaseError);
+  }
+
   const { error: deleteError } = await adminClient.auth.admin.deleteUser(userId);
   if (deleteError) {
     return internalError("delete-boss", deleteError);

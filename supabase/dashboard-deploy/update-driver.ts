@@ -219,6 +219,9 @@ Deno.serve(async (req) => {
       if (updateError.message.toLowerCase().includes("already")) {
         return json({ error: "That username is already taken" }, 400);
       }
+      if (updateError.code === "weak_password") {
+        return json({ error: "WEAK_PASSWORD" }, 400);
+      }
       return internalError("update-driver", updateError);
     }
   }

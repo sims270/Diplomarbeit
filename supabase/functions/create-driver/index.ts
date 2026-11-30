@@ -73,9 +73,13 @@ Deno.serve(async (req) => {
   if (createError || !data.user) {
     // Supabase reports a duplicate email as "already registered" — but
     // from the boss's point of view, that's a taken username.
+    // Zu kurz oder zu einfach für die Passwort-Regeln unter Authentication.
+    // Als feste Kennung, die App übersetzt sie.
     const message = createError?.message.toLowerCase().includes("already")
       ? "That username is already taken"
-      : "Could not create user";
+      : createError?.code === "weak_password"
+        ? "WEAK_PASSWORD"
+        : "Could not create user";
     console.error("[create-driver]", createError);
     return json({ error: message }, 400);
   }

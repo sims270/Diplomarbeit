@@ -13,6 +13,7 @@ import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-the
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showConfirm } from '@/lib/alert';
+import { functionErrorMessage, WEAK_PASSWORD } from '@/lib/functionError';
 import { supabase } from '@/lib/supabase';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -96,18 +97,19 @@ export default function EditDriverScreen() {
         },
       });
 
-      if (error || data?.error) {
-        // Bei einem Fehlerstatus steht die Begründung im Antwort-Body,
-        // error.message sagt nur "non-2xx status code".
-        const body = await error?.context?.json?.().catch(() => null);
-        throw new Error(body?.error ?? data?.error ?? error?.message ?? 'Unknown error');
-      }
+      const failure = await functionErrorMessage(data, error);
+      if (failure) throw new Error(failure);
 
       showAlert(t('common', 'success'), `${trimmedUsername || t('common', 'unknown')} ${t('editDriver', 'alertSaved')}`);
       router.back();
     } catch (error) {
       const message = error instanceof Error ? error.message : undefined;
-      showAlert(t('common', 'error'), message || t('editDriver', 'alertSaveFailed'));
+      showAlert(
+        t('common', 'error'),
+        message === WEAK_PASSWORD
+          ? t('common', 'weakPassword')
+          : message || t('editDriver', 'alertSaveFailed')
+      );
     } finally {
       setIsSaving(false);
     }
