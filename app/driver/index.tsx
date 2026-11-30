@@ -11,8 +11,7 @@ import { getOrdersByDriver, Order } from '@/app/services/orderService';
 import { useTranslation } from '@/hooks/use-translation';
 import { isoToGerman } from '@/lib/dateFormat';
 import { formatTimeWindow } from '@/lib/pdfLayout';
-import { currentMonth, isInMonth } from '@/lib/month';
-import { MonthPicker } from '@/components/MonthPicker';
+import { currentYear, YearPicker } from '@/components/YearPicker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -25,45 +24,42 @@ export default function DriverDashboardScreen() {
   const [assignedOrders, setAssignedOrders] = useState<Order[]>([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
 
-  // Standardmäßig der laufende Monat; zurückblättern beliebig weit. Der Monat
-  // eines Auftrags ist sein Ladedatum, sonst das Entladedatum — wie in der
-  // Umsatzliste (app/services/revenueListService.ts).
-  const [month, setMonth] = useState(currentMonth);
-  const monthOrders = useMemo(
+  // Offene Aufträge stehen immer alle da, egal mit welchem Datum: Nach Monat
+  // oder Jahr getrennt ginge ein Auftrag für den 1. am Monatsende leicht
+  // unter. Nur die erledigten werden nach Jahr gefiltert. Das Jahr eines
+  // Auftrags ist sein Ladedatum, sonst das Entladedatum — wie in der
+  // Umsatzliste (app/services/revenueListService.ts). Ohne Datum steht er
+  // in jedem Jahr.
+  const [year, setYear] = useState(currentYear);
+  const completedOrders = useMemo(
     () =>
-      assignedOrders.filter((order) =>
-        isInMonth(order.loadingDate || order.unloadingDate, month)
-      ),
-    [assignedOrders, month]
+      assignedOrders.filter((order) => {
+        const date = order.loadingDate || order.unloadingDate;
+        return order.status === 'completed' && (!date || date.startsWith(`${year}-`));
+      }),
+    [assignedOrders, year]
   );
 
-  // Kacheln wie beim Chef, nur für den gewählten Monat. "Offen" (noch
-  // niemandem zugewiesen) gibt es für den Fahrer nicht — ein Auftrag
-  // unterwegs zählt noch als zugewiesen. Tippen filtert die Liste darunter.
+  // Kacheln wie beim Chef. "Offen" (noch niemandem zugewiesen) gibt es für
+  // den Fahrer nicht — ein Auftrag unterwegs zählt noch als zugewiesen.
+  // Tippen filtert die Liste darunter.
   const [statusFilter, setStatusFilter] = useState<'assigned' | 'completed' | null>(null);
 
   // Die Kachel "Offene Aufträge" im Profil (app/driver/profile.tsx) kommt
-  // mit Filter und Monat zurück. Als Effekt statt nur als Startwert: Das
-  // Dashboard liegt im Stack unter dem Profil und ist schon gemountet.
-  const params = useLocalSearchParams<{ status?: string; month?: string; at?: string }>();
+  // mit Filter zurück. Als Effekt statt nur als Startwert: Das Dashboard
+  // liegt im Stack unter dem Profil und ist schon gemountet.
+  const params = useLocalSearchParams<{ status?: string; at?: string }>();
   useEffect(() => {
     if (params.status === 'assigned' || params.status === 'completed') {
       setStatusFilter(params.status);
     }
-    if (params.month && /^\d{4}-\d{2}$/.test(params.month)) {
-      setMonth(params.month);
-    }
-  }, [params.status, params.month, params.at]);
+  }, [params.status, params.at]);
   const isOpenOrder = (order: Order) =>
     order.status === 'assigned' || order.status === 'in_progress';
-  const assignedCount = monthOrders.filter(isOpenOrder).length;
-  const completedCount = monthOrders.filter((order) => order.status === 'completed').length;
+  const openOrders = assignedOrders.filter(isOpenOrder);
   // Ohne Filter nur, was der Fahrer noch zu erledigen hat. Erledigte
   // erscheinen erst nach Tippen auf die Kachel "Erledigt".
-  const visibleOrders =
-    statusFilter === 'completed'
-      ? monthOrders.filter((order) => order.status === 'completed')
-      : monthOrders.filter(isOpenOrder);
+  const visibleOrders = statusFilter === 'completed' ? completedOrders : openOrders;
 
   const loadDriverOrders = useCallback(async () => {
     if (!user?.id) return;
@@ -142,24 +138,22 @@ export default function DriverDashboardScreen() {
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.section}>
-          <MonthPicker month={month} onChange={setMonth} />
-
           <View style={styles.statusContainer}>
             <StatusCard
-              count={assignedCount}
+              count={openOrders.length}
               label={t('driverDashboard', 'statusAssigned')}
               color={Colors.ui.blue}
               onPress={() => setStatusFilter('assigned')}
             />
             <StatusCard
-              count={completedCount}
+              count={completedOrders.length}
               label={t('driverDashboard', 'statusCompleted')}
               color={Colors.ui.green}
               onPress={() => setStatusFilter('completed')}
             />
           </View>
 
-          {/* Tippen hebt den Status-Filter auf — wieder die offenen Aufträge des Monats. */}
+          {/* Tippen hebt den Status-Filter auf — wieder die offenen Aufträge. */}
           {statusFilter !== null && (
             <FluidPressable style={styles.statusFilterChip} onPress={() => setStatusFilter(null)}>
               <Text style={styles.statusFilterChipText}>
@@ -167,6 +161,9 @@ export default function DriverDashboardScreen() {
               </Text>
             </FluidPressable>
           )}
+
+          {/* Das Jahr gilt nur für die erledigten Aufträge. */}
+          {statusFilter === 'completed' && <YearPicker year={year} onChange={setYear} />}
 
           <Text style={styles.sectionTitle}>{t('driverDashboard', 'myOrders')} ({visibleOrders.length})</Text>
 
@@ -237,12 +234,6 @@ export default function DriverDashboardScreen() {
                   {item.referenceNumber ? (
                     <Text style={styles.metersText}>
                       {t('driverDashboard', 'referenceNumber')}: {item.referenceNumber}
-                    </Text>
-                  ) : null}
-                  {/* Nur noch bei Altaufträgen gefüllt. */}
-                  {item.loadingMeters ? (
-                    <Text style={styles.metersText}>
-                      {t('driverDashboard', 'loadingMeters')}: {item.loadingMeters}
                     </Text>
                   ) : null}
                 </FluidPressable>

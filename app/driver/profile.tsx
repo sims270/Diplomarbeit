@@ -7,7 +7,6 @@ import { uiStyles } from '@/constants/ui-styles';
 import { useAuth } from '@/app/context/AuthContext';
 import { getOrdersByDriver } from '@/app/services/orderService';
 import { useTranslation } from '@/hooks/use-translation';
-import { currentMonth } from '@/lib/month';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -22,8 +21,6 @@ export default function DriverProfileScreen() {
   const [stats, setStats] = useState<{
     open: number;
     completed: number;
-    /** Monat des ältesten offenen Auftrags — dorthin springt die Kachel. */
-    oldestOpenMonth: string;
   } | null>(null);
 
   const loadStats = useCallback(async () => {
@@ -31,18 +28,13 @@ export default function DriverProfileScreen() {
     try {
       const orders = await getOrdersByDriver(user.id);
       // Offen = zugewiesen oder unterwegs, wie die Kachel "Zugewiesen" auf
-      // dem Dashboard — hier aber über alle Monate.
+      // dem Dashboard.
       const open = orders.filter(
         (order) => order.status === 'assigned' || order.status === 'in_progress'
       );
-      const openDates = open
-        .map((order) => order.loadingDate || order.unloadingDate)
-        .filter(Boolean)
-        .sort();
       setStats({
         open: open.length,
         completed: orders.filter((order) => order.status === 'completed').length,
-        oldestOpenMonth: openDates[0]?.slice(0, 7) ?? currentMonth(),
       });
     } catch {
       setStats(null);
@@ -110,8 +102,7 @@ export default function DriverProfileScreen() {
           </View>
 
           <View style={styles.statsContainer}>
-            {/* Öffnet das Dashboard mit den offenen Aufträgen — im Monat des
-                ältesten, damit der dringendste gleich zu sehen ist. */}
+            {/* Öffnet das Dashboard mit den offenen Aufträgen. */}
             <FluidPressable
               style={styles.statBox}
               onPress={() =>
@@ -119,7 +110,6 @@ export default function DriverProfileScreen() {
                   pathname: '/driver',
                   params: {
                     status: 'assigned',
-                    month: stats?.oldestOpenMonth ?? currentMonth(),
                     // Neu bei jedem Tipp, damit das Dashboard den Filter auch
                     // dann wieder setzt, wenn er dort inzwischen geändert wurde.
                     at: String(Date.now()),

@@ -412,10 +412,8 @@ export default function DriverOrderDetailScreen() {
           <Text style={styles.sectionTitle}>{t('driverOrderDetail', 'cargoSection')}</Text>
           {renderRow(t('driverOrderDetail', 'cargoDescriptionLabel'), order.cargoDescription)}
           {renderRow(t('driverOrderDetail', 'referenceNumberLabel'), order.referenceNumber)}
-          {/* Lademeter gibt es nur noch bei Altaufträgen. */}
-          {order.loadingMeters
-            ? renderRow(t('driverOrderDetail', 'loadingMetersLabel'), order.loadingMeters)
-            : null}
+          {/* Keine Ladungslänge: Beim eigenen Auftrag gibt es sie nicht mehr,
+              ein Wert stammt höchstens aus einem umgewandelten Fremdauftrag. */}
           {renderRow(
             t('driverOrderDetail', 'cargoTypeLabel'),
             t(
