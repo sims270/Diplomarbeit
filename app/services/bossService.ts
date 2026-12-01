@@ -21,6 +21,8 @@ export interface Boss {
 /** Fehlerschlüssel aus delete-boss, von der Oberfläche übersetzt. */
 export const CANNOT_DELETE_SELF = 'CANNOT_DELETE_SELF';
 export const CANNOT_DELETE_LAST_BOSS = 'CANNOT_DELETE_LAST_BOSS';
+/** Fehlerschlüssel aus reset-boss-password. */
+export const CANNOT_RESET_SELF = 'CANNOT_RESET_SELF';
 
 // Den Grund aus dem Antwort-Body holen, sonst stünde nur "non-2xx status
 // code" da und die Kennungen oben kämen nie an.
@@ -51,6 +53,18 @@ export async function createBoss(
 export async function deleteBoss(userId: string): Promise<void> {
   const { data, error } = await supabase.functions.invoke('delete-boss', {
     body: { userId },
+  });
+  await unwrap(data, error);
+}
+
+/**
+ * Neues Passwort für einen anderen Chef, etwa wenn er es vergessen hat
+ * (Edge Function reset-boss-password). Das eigene ändert man unter
+ * Profil → Konto.
+ */
+export async function resetBossPassword(userId: string, password: string): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('reset-boss-password', {
+    body: { userId, password: password.trim() },
   });
   await unwrap(data, error);
 }

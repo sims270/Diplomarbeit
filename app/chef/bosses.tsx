@@ -2,11 +2,15 @@ import { useAuth } from '@/app/context/AuthContext';
 import {
   CANNOT_DELETE_LAST_BOSS,
   CANNOT_DELETE_SELF,
+  CANNOT_RESET_SELF,
   createBoss,
   deleteBoss,
   getBosses,
+  resetBossPassword,
   type Boss,
 } from '@/app/services/bossService';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { BlurSurface } from '@/components/fluid/BlurSurface';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
 import { Radius, Spacing, Typography } from '@/constants/theme';
@@ -21,6 +25,7 @@ import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Modal,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -51,6 +56,10 @@ export default function ChefBossesScreen() {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // "Passwort ändern" bei einem anderen Chef: für wen, mit welchem Passwort.
+  const [resetFor, setResetFor] = useState<Boss | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -109,6 +118,42 @@ export default function ChefBossesScreen() {
       showAlert(
         t('common', 'error'),
         message === WEAK_PASSWORD ? t('common', 'weakPassword') : message
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openReset = (boss: Boss) => {
+    setResetPassword('');
+    setResetFor(boss);
+  };
+
+  const handleReset = async () => {
+    if (!resetFor) return;
+    if (resetPassword.trim().length < 6) {
+      showAlert(t('common', 'error'), t('chefBosses', 'passwordTooShort'));
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await resetBossPassword(resetFor.id, resetPassword);
+      showAlert(
+        t('common', 'success'),
+        t('chefBosses', 'resetPasswordDone').replace('{username}', resetFor.username)
+      );
+      setResetFor(null);
+      setResetPassword('');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : undefined;
+      showAlert(
+        t('common', 'error'),
+        message === WEAK_PASSWORD
+          ? t('common', 'weakPassword')
+          : message === CANNOT_RESET_SELF
+            ? t('chefBosses', 'cannotResetSelf')
+            : message
       );
     } finally {
       setBusy(false);
@@ -200,13 +245,26 @@ export default function ChefBossesScreen() {
                     säße man mit laufender Sitzung ohne Zugang da. Die Edge
                     Function lehnt es zusätzlich ab. */}
                 {!item.isSelf && (
-                  <FluidPressable
-                    style={[styles.deleteButton, busy && styles.buttonDisabled]}
-                    onPress={() => handleDelete(item)}
-                    disabled={busy}
-                  >
-                    <Text style={styles.deleteButtonText}>{t('chefBosses', 'deleteButton')}</Text>
-                  </FluidPressable>
+                  <View style={styles.bossActions}>
+                    {/* Das eigene Passwort ändert man unter Profil → Konto,
+                        mit dem aktuellen Passwort. */}
+                    <FluidPressable
+                      style={[styles.secondaryButton, busy && styles.buttonDisabled]}
+                      onPress={() => openReset(item)}
+                      disabled={busy}
+                    >
+                      <Text style={styles.secondaryButtonText}>
+                        {t('chefBosses', 'resetPasswordButton')}
+                      </Text>
+                    </FluidPressable>
+                    <FluidPressable
+                      style={[styles.deleteButton, busy && styles.buttonDisabled]}
+                      onPress={() => handleDelete(item)}
+                      disabled={busy}
+                    >
+                      <Text style={styles.deleteButtonText}>{t('chefBosses', 'deleteButton')}</Text>
+                    </FluidPressable>
+                  </View>
                 )}
               </View>
             )}
@@ -266,6 +324,59 @@ export default function ChefBossesScreen() {
           </View>
         )}
       </ScrollView>
+
+      <Modal
+        visible={resetFor !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => !busy && setResetFor(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <BlurSurface
+            intensity={30}
+            tint="dark"
+            fallbackColor="rgba(0,0,0,0.6)"
+            style={StyleSheet.absoluteFillObject}
+          />
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {t('chefBosses', 'resetPasswordTitle').replace(
+                  '{username}',
+                  resetFor?.username ?? ''
+                )}
+              </Text>
+              <FluidPressable onPress={() => setResetFor(null)} disabled={busy}>
+                <MaterialIcons name="close" style={styles.closeButton} />
+              </FluidPressable>
+            </View>
+            <Text style={styles.modalHint}>{t('chefBosses', 'resetPasswordHint')}</Text>
+            <Text style={styles.fieldLabel}>{t('chefBosses', 'passwordLabel')}</Text>
+            <PasswordInput
+              placeholderTextColor={c.placeholder}
+              keyboardAppearance={scheme}
+              style={styles.input}
+              placeholder={t('chefBosses', 'passwordPlaceholder')}
+              value={resetPassword}
+              onChangeText={setResetPassword}
+              autoCapitalize="none"
+              autoComplete="new-password"
+              editable={!busy}
+            />
+            <FluidPressable
+              style={[styles.createButton, busy && styles.buttonDisabled]}
+              onPress={handleReset}
+              disabled={busy}
+            >
+              {busy ? (
+                <ActivityIndicator color="white" />
+              ) : (
+                <Text style={styles.createButtonText}>{t('chefBosses', 'resetPasswordSave')}</Text>
+              )}
+            </FluidPressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -346,6 +457,33 @@ const createStyles = (theme: AppTheme) => {
       ...Typography.footnote,
       color: c.textTertiary,
       marginTop: 2,
+    },
+    bossActions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'flex-end',
+      gap: Spacing.xs,
+    },
+    secondaryButton: {
+      ...u.tintedButton,
+      minHeight: 44,
+      paddingHorizontal: Spacing.md,
+      backgroundColor: c.surfaceTertiary,
+    },
+    secondaryButtonText: {
+      ...Typography.subhead,
+      fontWeight: '600',
+      color: c.text,
+    },
+    modalOverlay: u.modalOverlay,
+    modalSheet: u.modalSheet,
+    modalHeader: u.modalHeader,
+    modalTitle: u.modalTitle,
+    closeButton: u.closeButton,
+    modalHint: {
+      ...u.hint,
+      marginTop: 0,
+      marginBottom: Spacing.sm,
     },
     deleteButton: {
       ...u.tintedButton,
