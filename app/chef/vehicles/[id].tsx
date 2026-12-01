@@ -9,6 +9,7 @@ import {
   saveVehicleDetails,
   SERVICE_INTERVAL_OPTIONS,
   setVehicleRetired,
+  renameVehicle,
 } from '@/app/services/licensePlateService';
 import { DateField } from '@/components/DateField';
 import { BlurSurface } from '@/components/fluid/BlurSurface';
@@ -39,11 +40,11 @@ const formatKm = (km: number) => `${km.toLocaleString('de-DE')} km`;
  * Marke/Typ und Baujahr eines LKW nachtragen — das einzige an einem
  * Fahrzeug, das der Chef von Hand pflegt.
  *
- * Das Kennzeichen steht hier nur zum Lesen: Es ist der Schlüssel, über den
- * die Tankungen der Fahrer dem Fahrzeug zugeordnet werden (siehe den
- * Trigger in 20260911110000_add_fleet_to_license_plates.sql). Ein
- * nachträglich geändertes Kennzeichen risse diese Zuordnung auseinander.
- * Der Kilometerstand fehlt aus demselben Grund: Er kommt aus der Tankliste.
+ * Das Kennzeichen ist der Schlüssel, über den die Tankungen der Fahrer dem
+ * Fahrzeug zugeordnet werden (Trigger in
+ * 20260911110000_add_fleet_to_license_plates.sql). Ändern geht deshalb nur
+ * über rename_vehicle(), das Tankungen, Fahrer und Aufträge gleich mit
+ * umschreibt. Der Kilometerstand fehlt: Er kommt aus der Tankliste.
  */
 export default function EditVehicleScreen() {
   const styles = useThemedStyles(createStyles);
@@ -62,6 +63,7 @@ export default function EditVehicleScreen() {
     pickerlDueDate?: string;
   }>();
 
+  const [plate, setPlate] = useState(params.plate ?? '');
   const [model, setModel] = useState(params.model ?? '');
   const [yearBuilt, setYearBuilt] = useState(params.yearBuilt ?? '');
   const [serviceInterval, setServiceInterval] = useState<number | null>(
@@ -115,8 +117,34 @@ export default function EditVehicleScreen() {
       parsedYear = parsed;
     }
 
+    const newPlate = plate.trim().replace(/\s+/g, ' ').toUpperCase();
+    if (!newPlate) {
+      showAlert(t('common', 'error'), t('vehicles', 'alertPlateEmpty'));
+      return;
+    }
+    // Ein neues Kennzeichen schreibt die Datenbank überall um — vorher fragen.
+    if (newPlate !== (params.plate ?? '').trim().replace(/\s+/g, ' ').toUpperCase()) {
+      showConfirm(
+        t('vehicles', 'renameConfirmTitle'),
+        t('vehicles', 'renameConfirmMessage')
+          .replace('{old}', params.plate ?? '')
+          .replace('{new}', newPlate),
+        () => void save(parsedYear, newPlate),
+        {
+          confirmText: t('vehicles', 'renameConfirmButton'),
+          cancelText: t('common', 'cancel'),
+        }
+      );
+      return;
+    }
+    await save(parsedYear, null);
+  };
+
+  /** newPlate = null: Kennzeichen bleibt, wie es ist. */
+  const save = async (parsedYear: number | null, newPlate: string | null) => {
     setIsSaving(true);
     try {
+      const savedPlate = newPlate ? await renameVehicle(params.id, newPlate) : params.plate ?? '';
       // Wird gerade erstmals ein Intervall gesetzt, ist der Nullpunkt der
       // aktuelle Kilometerstand — sonst stünde ein LKW mit 300.000 km
       // sofort als überfällig da, obwohl er eben erst beim Service war.
@@ -128,15 +156,19 @@ export default function EditVehicleScreen() {
           serviceInterval === null ? lastServiceKm : lastServiceKm ?? kmStand ?? 0,
         pickerlDueDate: pickerlDueDate || null,
       });
-      showAlert(
-        t('common', 'success'),
-        `"${params.plate ?? ''}" ${t('vehicles', 'alertSaved')}`
-      );
+      showAlert(t('common', 'success'), `"${savedPlate}" ${t('vehicles', 'alertSaved')}`);
       router.back();
     } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      const renameMessages: Record<string, string> = {
+        PLATE_TAKEN: t('vehicles', 'alertPlateTaken'),
+        PLATE_EMPTY: t('vehicles', 'alertPlateEmpty'),
+        PLATE_TOO_LONG: t('vehicles', 'alertPlateTooLong'),
+        VEHICLE_NOT_FOUND: t('vehicles', 'alertSaveFailed'),
+      };
       showAlert(
         t('common', 'error'),
-        error instanceof Error ? error.message : t('vehicles', 'alertSaveFailed')
+        renameMessages[message] ?? (message || t('vehicles', 'alertSaveFailed'))
       );
     } finally {
       setIsSaving(false);
@@ -263,10 +295,17 @@ export default function EditVehicleScreen() {
           )}
 
           <Text style={styles.label}>{t('vehicles', 'plateLabel')}</Text>
-          <View style={styles.readonlyField}>
-            <Text style={styles.readonlyValue}>{params.plate}</Text>
-          </View>
-          <Text style={styles.hint}>{t('vehicles', 'plateLockedHint')}</Text>
+          <TextInput
+            placeholderTextColor={c.placeholder}
+            keyboardAppearance={scheme}
+            style={[styles.input, styles.plateInput]}
+            value={plate}
+            onChangeText={setPlate}
+            autoCapitalize="characters"
+            maxLength={15}
+            editable={!isSaving}
+          />
+          <Text style={styles.hint}>{t('vehicles', 'plateChangeHint')}</Text>
 
           <Text style={styles.label}>{t('vehicles', 'modelLabel')}</Text>
           <TextInput
@@ -522,17 +561,6 @@ const createStyles = (theme: AppTheme) => {
       letterSpacing: 0.4,
       marginBottom: Spacing.xs - 2,
     },
-    readonlyField: {
-      ...u.field,
-      marginBottom: 0,
-      backgroundColor: c.surfaceTertiary,
-      borderColor: 'transparent',
-    },
-    readonlyValue: {
-      ...Typography.body,
-      fontWeight: '600',
-      color: c.textSecondary,
-    },
     hint: {
       ...u.hint,
       marginTop: Spacing.xs - 2,
@@ -543,6 +571,10 @@ const createStyles = (theme: AppTheme) => {
       marginBottom: Spacing.md,
       backgroundColor: c.surfaceSecondary,
       borderColor: 'transparent',
+    },
+    plateInput: {
+      marginBottom: 0,
+      fontWeight: '600',
     },
     saveButton: {
       ...u.primaryButton,

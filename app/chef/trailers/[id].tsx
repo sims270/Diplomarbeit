@@ -16,6 +16,9 @@ import {
   saveTrailer,
   setPermitValidityYears,
   type TrailerPermit,
+  checkTrailerPlate,
+  getTrailers,
+  type Trailer,
 } from '@/app/services/trailerService';
 import { DateField } from '@/components/DateField';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
@@ -48,6 +51,14 @@ export default function EditTrailerScreen() {
 
   const [plate, setPlate] = useState(params.plate ?? '');
   const [description, setDescription] = useState(params.description ?? '');
+  // Für die Prüfung auf Wechselkennzeichen: Teilen sich Auflieger ein
+  // Kennzeichen, muss die Beschreibung sie unterscheiden.
+  const [allTrailers, setAllTrailers] = useState<Trailer[]>([]);
+  useEffect(() => {
+    getTrailers()
+      .then(setAllTrailers)
+      .catch(() => setAllTrailers([]));
+  }, []);
   const [pickerlDueDate, setPickerlDueDate] = useState(params.pickerlDueDate ?? '');
   const [isSaving, setIsSaving] = useState(false);
   const [isPickerlSaving, setIsPickerlSaving] = useState(false);
@@ -190,6 +201,19 @@ export default function EditTrailerScreen() {
   const handleSave = async () => {
     if (!plate.trim()) {
       showAlert(t('common', 'error'), t('trailers', 'alertEmptyPlate'));
+      return;
+    }
+
+    const plateProblem = checkTrailerPlate(allTrailers, plate, description, params.id);
+    if (plateProblem === 'needsDescription') {
+      showAlert(t('common', 'error'), t('trailers', 'alertSharedPlateNeedsDescription'));
+      return;
+    }
+    if (plateProblem === 'duplicate') {
+      showAlert(
+        t('common', 'error'),
+        `"${plate.trim().toUpperCase()}" ${t('trailers', 'alertDuplicate')}`
+      );
       return;
     }
 

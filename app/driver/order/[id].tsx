@@ -16,7 +16,7 @@ import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showConfirm } from '@/lib/alert';
 import { isoToGerman, timestampToGerman } from '@/lib/dateFormat';
-import { formatStopTermin } from '@/lib/extraStops';
+import { companyOf, formatStopTermin } from '@/lib/extraStops';
 import { formatTimeWindow } from '@/lib/pdfLayout';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -396,8 +396,9 @@ export default function DriverOrderDetailScreen() {
                 <View key={index}>
                   {renderRow(
                     t('extraStops', 'loadingStop').replace('{n}', String(index + 2)),
-                    stop.address
+                    companyOf(stop, order.loadingCompany)
                   )}
+                  {renderRow(t('driverOrderDetail', 'addressLabel'), stop.address)}
                   {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
                 </View>
               ))}
@@ -419,8 +420,9 @@ export default function DriverOrderDetailScreen() {
                 <View key={index}>
                   {renderRow(
                     t('extraStops', 'unloadingStop').replace('{n}', String(index + 2)),
-                    stop.address
+                    companyOf(stop, order.unloadingCompany)
                   )}
+                  {renderRow(t('driverOrderDetail', 'addressLabel'), stop.address)}
                   {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
                 </View>
               ))}

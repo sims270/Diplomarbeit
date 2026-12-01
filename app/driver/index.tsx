@@ -217,6 +217,7 @@ export default function DriverDashboardScreen() {
                     </Text>
                     <ExtraStopLines
                       stops={item.extraLoadingStops}
+                      firstCompany={item.loadingCompany}
                       kind="loading"
                       textStyle={styles.locationText}
                       timeStyle={styles.timeText}
@@ -233,6 +234,7 @@ export default function DriverDashboardScreen() {
                     </Text>
                     <ExtraStopLines
                       stops={item.extraUnloadingStops}
+                      firstCompany={item.unloadingCompany}
                       kind="unloading"
                       textStyle={styles.locationText}
                       timeStyle={styles.timeText}

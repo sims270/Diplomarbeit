@@ -6,7 +6,7 @@ import {
   getVehicles,
   type Vehicle,
 } from './licensePlateService';
-import { getPermitStatus, getTrailers, type Trailer } from './trailerService';
+import { getPermitStatus, getTrailers, trailerDisplayName, type Trailer } from './trailerService';
 import { type ExternalAccess, getExpiredAccesses } from './externalDriverAccessService';
 import { getWithdrawnExternalOrders, type WithdrawnExternalOrder } from './externalOrderService';
 
@@ -114,7 +114,7 @@ export async function getReminders(): Promise<ReminderResult> {
       reminders.push({
         key: `trailerPickerl:${trailer.id}:${pickerl.dueDate}`,
         kind: 'trailerPickerl',
-        label: `${trailer.plate} (${isoToGerman(pickerl.dueDate)})`,
+        label: `${trailerDisplayName(trailer, trailers)} (${isoToGerman(pickerl.dueDate)})`,
       });
     }
 
@@ -124,7 +124,7 @@ export async function getReminders(): Promise<ReminderResult> {
           key: `permit:${permit.id}:${permit.validUntil}`,
           kind: 'permit',
           // "GR123AB Deutschland (01.11.2026)"
-          label: `${trailer.plate} ${permit.name} (${isoToGerman(permit.validUntil)})`,
+          label: `${trailerDisplayName(trailer, trailers)} ${permit.name} (${isoToGerman(permit.validUntil)})`,
         });
       }
     }

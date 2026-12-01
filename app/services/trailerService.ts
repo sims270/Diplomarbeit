@@ -208,3 +208,39 @@ export async function markTrailerPickerlDone(id: string, dueDate: string): Promi
   if (error) throw new Error(error.message);
   return next;
 }
+
+const normalizePlate = (plate: string) => plate.trim().replace(/\s+/g, ' ').toUpperCase();
+
+/**
+ * Wechselkennzeichen: Mehrere Auflieger dürfen sich ein Kennzeichen teilen
+ * (20261201130000_rename_vehicle_and_shared_trailer_plates.sql). Dann muss
+ * die Beschreibung sie unterscheiden. Gibt den Fehler als Kennung zurück:
+ *   'needsDescription' — Kennzeichen geteilt, aber keine Beschreibung
+ *   'duplicate'        — gleiches Kennzeichen mit gleicher Beschreibung
+ * null = in Ordnung. `selfId` ist der Auflieger, der gerade bearbeitet wird.
+ */
+export function checkTrailerPlate(
+  trailers: Trailer[],
+  plate: string,
+  description: string,
+  selfId?: string
+): 'needsDescription' | 'duplicate' | null {
+  const others = trailers.filter(
+    (trailer) => trailer.id !== selfId && normalizePlate(trailer.plate) === normalizePlate(plate)
+  );
+  if (others.length === 0) return null;
+  const desc = description.trim().toLowerCase();
+  if (!desc) return 'needsDescription';
+  if (others.some((trailer) => trailer.description.trim().toLowerCase() === desc)) {
+    return 'duplicate';
+  }
+  return null;
+}
+
+/** "GR 1234 X · Kipper", wenn sich mehrere Auflieger das Kennzeichen teilen; sonst nur das Kennzeichen. */
+export function trailerDisplayName(trailer: Trailer, all: Trailer[]): string {
+  const shared = all.some(
+    (other) => other.id !== trailer.id && normalizePlate(other.plate) === normalizePlate(trailer.plate)
+  );
+  return shared && trailer.description ? `${trailer.plate} · ${trailer.description}` : trailer.plate;
+}

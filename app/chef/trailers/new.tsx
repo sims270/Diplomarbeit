@@ -1,4 +1,4 @@
-import { addTrailer, getTrailers, type Trailer } from '@/app/services/trailerService';
+import { addTrailer, getTrailers, type Trailer, checkTrailerPlate } from '@/app/services/trailerService';
 import { DateField } from '@/components/DateField';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
@@ -48,7 +48,13 @@ export default function CreateTrailerScreen() {
       return;
     }
 
-    if (trailers.some((trailer) => trailer.plate.toUpperCase() === cleanPlate)) {
+    // Wechselkennzeichen sind erlaubt, dann unterscheidet die Beschreibung.
+    const plateProblem = checkTrailerPlate(trailers, cleanPlate, description);
+    if (plateProblem === 'needsDescription') {
+      showAlert(t('common', 'error'), t('trailers', 'alertSharedPlateNeedsDescription'));
+      return;
+    }
+    if (plateProblem === 'duplicate') {
       showAlert(t('common', 'error'), `"${cleanPlate}" ${t('trailers', 'alertDuplicate')}`);
       return;
     }

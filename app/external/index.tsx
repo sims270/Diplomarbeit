@@ -109,6 +109,7 @@ export default function ExternalDriverHomeScreen() {
           </Text>
           <ExtraStopLines
             stops={order.extraLoadingStops}
+            firstCompany={order.loadingCompany}
             kind="loading"
             textStyle={styles.locationText}
             timeStyle={styles.timeText}
@@ -126,6 +127,7 @@ export default function ExternalDriverHomeScreen() {
           </Text>
           <ExtraStopLines
             stops={order.extraUnloadingStops}
+            firstCompany={order.unloadingCompany}
             kind="unloading"
             textStyle={styles.locationText}
             timeStyle={styles.timeText}

@@ -514,6 +514,7 @@ export function ExternalOrderForm({
       />
       <ExtraStopsEditor
         kind="loading"
+        firstCompany={form.loadingCompany}
         stops={form.extraLoadingStops}
         onChange={(stops) => setForm((prev) => ({ ...prev, extraLoadingStops: stops }))}
       />
@@ -568,6 +569,7 @@ export function ExternalOrderForm({
       />
       <ExtraStopsEditor
         kind="unloading"
+        firstCompany={form.unloadingCompany}
         stops={form.extraUnloadingStops}
         onChange={(stops) => setForm((prev) => ({ ...prev, extraUnloadingStops: stops }))}
       />

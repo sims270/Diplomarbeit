@@ -326,3 +326,22 @@ export async function addVehicle(details: {
 
   if (error) throw new Error(error.message);
 }
+
+/** Fehlerkennungen aus rename_vehicle (20261201130000_rename_vehicle_and_shared_trailer_plates.sql). */
+export const RENAME_ERRORS = ['VEHICLE_NOT_FOUND', 'PLATE_EMPTY', 'PLATE_TOO_LONG', 'PLATE_TAKEN'] as const;
+export type RenameError = (typeof RENAME_ERRORS)[number];
+
+/**
+ * Neues Kennzeichen für einen LKW. Die Datenbank schreibt es in einem Zug
+ * auch bei seinen Tankungen, beim Fahrer, dem er zugeteilt ist, und an den
+ * erledigten Aufträgen um — es bleibt derselbe LKW mit seinem
+ * Kilometerstand. Gibt das gespeicherte Kennzeichen zurück.
+ */
+export async function renameVehicle(id: string, plate: string): Promise<string> {
+  const { data, error } = await supabase.rpc('rename_vehicle', { p_id: id, p_name: plate });
+  if (error) {
+    const known = RENAME_ERRORS.find((code) => error.message.includes(code));
+    throw new Error(known ?? error.message);
+  }
+  return (data as string | null) ?? plate.trim().toUpperCase();
+}

@@ -12,8 +12,9 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 /**
  * Häkchen "Mehrere Ladestellen" bzw. "Mehrere Entladestellen" unter der
  * ersten Stelle im Auftragsformular (OwnOrderForm, ExternalOrderForm).
- * Angehakt zeigt es die weiteren Stellen — je Adresse und Termin, die Firma
- * ist dieselbe wie bei der ersten — und "+ weitere …" für beliebig viele.
+ * Angehakt zeigt es die weiteren Stellen — je Firma, Adresse und Termin —
+ * und "+ weitere …" für beliebig viele. Bleibt die Firma leer, gilt die der
+ * ersten Stelle (lib/extraStops.ts, companyOf).
  *
  * Kein eigener Zustand: angehakt heißt "es gibt weitere Stellen". Abhaken
  * entfernt sie wieder.
@@ -22,10 +23,13 @@ export function ExtraStopsEditor({
   kind,
   stops,
   onChange,
+  firstCompany,
 }: {
   kind: 'loading' | 'unloading';
   stops: ExtraStop[];
   onChange: (stops: ExtraStop[]) => void;
+  /** Firma der ersten Stelle — steht als Vorschlag im leeren Firmenfeld. */
+  firstCompany: string;
 }) {
   const styles = useThemedStyles(createStyles);
   const { c, scheme } = useAppTheme();
@@ -92,6 +96,18 @@ export function ExtraStopsEditor({
               />
             </View>
           </View>
+          <TextInput
+            placeholderTextColor={c.placeholder}
+            keyboardAppearance={scheme}
+            style={styles.input}
+            placeholder={
+              firstCompany.trim()
+                ? t('extraStops', 'companyPlaceholderSame').replace('{company}', firstCompany.trim())
+                : t('extraStops', 'companyLabel')
+            }
+            value={stop.company}
+            onChangeText={update(index, 'company')}
+          />
           <TextInput
             placeholderTextColor={c.placeholder}
             keyboardAppearance={scheme}
