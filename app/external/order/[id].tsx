@@ -17,6 +17,7 @@ import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-the
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showConfirm } from '@/lib/alert';
 import { dateToTimeString, isoToGerman, timestampToGerman } from '@/lib/dateFormat';
+import { formatStopTermin } from '@/lib/extraStops';
 import { formatTimeWindow } from '@/lib/pdfLayout';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -361,6 +362,16 @@ export default function ExternalOrderDetailScreen() {
                 formatTimeWindow(order.loadingTimeFrom, order.loadingTimeUntil)
               )}
               {renderRow(t('externalDriver', 'loadingNumberLabel'), order.loadingNumber)}
+              {/* Weitere Stellen derselben Firma (lib/extraStops.ts). */}
+              {order.extraLoadingStops.map((stop, index) => (
+                <View key={index}>
+                  {renderRow(
+                    t('extraStops', 'loadingStop').replace('{n}', String(index + 2)),
+                    stop.address
+                  )}
+                  {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
+                </View>
+              ))}
             </View>
           </View>
           <View style={styles.pairItem}>
@@ -373,6 +384,16 @@ export default function ExternalOrderDetailScreen() {
                 t('driverOrderDetail', 'timeLabel'),
                 formatTimeWindow(order.unloadingTimeFrom, order.unloadingTimeUntil)
               )}
+              {/* Weitere Stellen derselben Firma (lib/extraStops.ts). */}
+              {order.extraUnloadingStops.map((stop, index) => (
+                <View key={index}>
+                  {renderRow(
+                    t('extraStops', 'unloadingStop').replace('{n}', String(index + 2)),
+                    stop.address
+                  )}
+                  {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
+                </View>
+              ))}
             </View>
           </View>
         </View>

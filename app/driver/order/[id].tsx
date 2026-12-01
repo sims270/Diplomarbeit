@@ -16,6 +16,7 @@ import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showConfirm } from '@/lib/alert';
 import { isoToGerman, timestampToGerman } from '@/lib/dateFormat';
+import { formatStopTermin } from '@/lib/extraStops';
 import { formatTimeWindow } from '@/lib/pdfLayout';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -390,6 +391,16 @@ export default function DriverOrderDetailScreen() {
                 t('driverOrderDetail', 'timeLabel'),
                 formatTimeWindow(order.loadingTimeFrom, order.loadingTimeUntil)
               )}
+              {/* Weitere Stellen derselben Firma (lib/extraStops.ts). */}
+              {order.extraLoadingStops.map((stop, index) => (
+                <View key={index}>
+                  {renderRow(
+                    t('extraStops', 'loadingStop').replace('{n}', String(index + 2)),
+                    stop.address
+                  )}
+                  {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
+                </View>
+              ))}
             </View>
 
           </View>
@@ -403,6 +414,16 @@ export default function DriverOrderDetailScreen() {
                 t('driverOrderDetail', 'timeLabel'),
                 formatTimeWindow(order.unloadingTimeFrom, order.unloadingTimeUntil)
               )}
+              {/* Weitere Stellen derselben Firma (lib/extraStops.ts). */}
+              {order.extraUnloadingStops.map((stop, index) => (
+                <View key={index}>
+                  {renderRow(
+                    t('extraStops', 'unloadingStop').replace('{n}', String(index + 2)),
+                    stop.address
+                  )}
+                  {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
+                </View>
+              ))}
             </View>
 
           </View>
@@ -429,17 +450,19 @@ export default function DriverOrderDetailScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t('driverOrderDetail', 'kmSection')}</Text>
 
+          {/* Bei mehreren Stellen zählt die erste Ladestelle und die letzte
+              Entladestelle; für die Stellen dazwischen gibt es kein Feld. */}
           {order.cargoType === 'beilader' ? (
             <Text style={styles.kmNote}>{t('driverOrderDetail', 'kmBeilader')}</Text>
           ) : order.status === 'completed' ? (
             <>
               {renderRow(t('driverOrderDetail', 'startOdometerLabel'), formatKm(order.startOdometer))}
               {renderRow(
-                t('driverOrderDetail', 'loadingOdometerLabel'),
+                t('driverOrderDetail', order.extraLoadingStops.length ? 'loadingOdometerLabelFirst' : 'loadingOdometerLabel'),
                 formatKm(order.loadingOdometer)
               )}
               {renderRow(
-                t('driverOrderDetail', 'unloadingOdometerLabel'),
+                t('driverOrderDetail', order.extraUnloadingStops.length ? 'unloadingOdometerLabelLast' : 'unloadingOdometerLabel'),
                 formatKm(order.unloadingOdometer)
               )}
               {renderRow(t('driverOrderDetail', 'emptyKmLabel'), formatKm(order.emptyKm))}
@@ -460,7 +483,9 @@ export default function DriverOrderDetailScreen() {
                 editable={!isCompleting}
               />
 
-              <Text style={styles.kmLabel}>{t('driverOrderDetail', 'loadingOdometerLabel')}</Text>
+              <Text style={styles.kmLabel}>
+                {t('driverOrderDetail', order.extraLoadingStops.length ? 'loadingOdometerLabelFirst' : 'loadingOdometerLabel')}
+              </Text>
               <TextInput
                 placeholderTextColor={c.placeholder}
                 keyboardAppearance={scheme}
@@ -473,7 +498,9 @@ export default function DriverOrderDetailScreen() {
                 editable={!isCompleting}
               />
 
-              <Text style={styles.kmLabel}>{t('driverOrderDetail', 'unloadingOdometerLabel')}</Text>
+              <Text style={styles.kmLabel}>
+                {t('driverOrderDetail', order.extraUnloadingStops.length ? 'unloadingOdometerLabelLast' : 'unloadingOdometerLabel')}
+              </Text>
               <TextInput
                 placeholderTextColor={c.placeholder}
                 keyboardAppearance={scheme}
@@ -481,7 +508,12 @@ export default function DriverOrderDetailScreen() {
                 value={unloadingOdometer}
                 onChangeText={setUnloadingOdometer}
                 onBlur={() => void saveDraft()}
-                placeholder={t('driverOrderDetail', 'unloadingOdometerPlaceholder')}
+                placeholder={t(
+                  'driverOrderDetail',
+                  order.extraUnloadingStops.length
+                    ? 'unloadingOdometerPlaceholderLast'
+                    : 'unloadingOdometerPlaceholder'
+                )}
                 keyboardType="numeric"
                 editable={!isCompleting}
               />

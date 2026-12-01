@@ -13,7 +13,9 @@ import {
   type SiteCompany,
 } from '@/app/services/siteCompanyService';
 import { addUnloadingCompanyIfNew, getUnloadingCompanies } from '@/app/services/unloadingCompanyService';
+import { CreditNoteCheckbox } from '@/components/CreditNoteCheckbox';
 import { DateField } from '@/components/DateField';
+import { ExtraStopsEditor } from '@/components/ExtraStopsEditor';
 import { NewCompanyModal } from '@/components/NewCompanyModal';
 import { TimeField } from '@/components/TimeField';
 import { BlurSurface } from '@/components/fluid/BlurSurface';
@@ -25,6 +27,7 @@ import { EuroAmountInput } from '@/components/EuroAmountInput';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert } from '@/lib/alert';
+import { cleanStops } from '@/lib/extraStops';
 import { formatEuro, PAYMENT_TERMS_OPTIONS, VEHICLE_TYPE_OPTIONS } from '@/lib/transportauftragPdf';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
@@ -64,6 +67,8 @@ const emptyFields: ExternalOrderFields = {
   unloadingTimeUntil: '',
   unloadingCompany: '',
   unloadingAddress: '',
+  extraLoadingStops: [],
+  extraUnloadingStops: [],
   freightRate: '',
   deadlineSurcharge: '',
   paymentTerms: PAYMENT_TERMS_OPTIONS[0],
@@ -73,6 +78,7 @@ const emptyFields: ExternalOrderFields = {
   driverName: '',
   clientCompany: '',
   clientAddress: '',
+  creditNote: false,
   customerPrice: '',
 };
 
@@ -153,7 +159,11 @@ export function ExternalOrderForm({
     setNewCompanyFor(activePicker as CompanyField);
     setActivePicker(null);
   };
-  const handleCompanyCreated = (company: { name: string; address: string }) => {
+  const handleCompanyCreated = (company: {
+    name: string;
+    address: string;
+    sendsCreditNote: boolean;
+  }) => {
     const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'de');
     if (newCompanyFor === 'recipientCompany') {
       setCarrierCompanies((prev) => [...prev, company].sort(byName));
@@ -169,12 +179,18 @@ export function ExternalOrderForm({
         };
       }
       if (newCompanyFor === 'clientCompany') {
-        return { ...prev, clientCompany: company.name, clientAddress: company.address };
+        return {
+          ...prev,
+          clientCompany: company.name,
+          clientAddress: company.address,
+          creditNote: company.sendsCreditNote,
+        };
       }
       return {
         ...prev,
         loadingCompany: company.name,
         loadingAddress: company.address || prev.loadingAddress,
+        creditNote: prev.clientCompany.trim() ? prev.creditNote : company.sendsCreditNote,
       };
     });
     setNewCompanyFor(null);
@@ -193,6 +209,12 @@ export function ExternalOrderForm({
 
   const set = (field: keyof ExternalOrderFields) => (value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }));
+
+  // Gutschrift ja/nein kommt vom Kunden, der die Rechnung bekäme: dem
+  // Auftraggeber, sonst der Ladestelle (billingCompanyOf). Unbekannte Namen
+  // gelten als Rechnungskunde.
+  const sendsCreditNote = (name: string) =>
+    siteCompanies.some((company) => company.name === name.trim() && company.sendsCreditNote);
 
   // Ladung und Entladung ziehen aus zwei getrennten Listen: an der
   // Ladestelle die importierten Kundenfirmen samt Adresse, an der
@@ -269,6 +291,10 @@ export function ExternalOrderForm({
       // Beim Auftraggeber immer übernehmen, auch leer: Die Anschrift gehört
       // zum gewählten Eintrag, eine vom vorigen darf nicht stehen bleiben.
       if (field === 'clientCompany') next.clientAddress = option.address;
+      // Gutschrift wie beim Kunden, der die Rechnung bekäme.
+      if (field === 'clientCompany' || (field === 'loadingCompany' && !prev.clientCompany.trim())) {
+        next.creditNote = !!option.sendsCreditNote;
+      }
       return next;
     });
     setActivePicker(null);
@@ -278,7 +304,12 @@ export function ExternalOrderForm({
   // oder ein Name, der noch nicht in der Liste steht. Ohne Anschrift — die
   // Rechnung sucht sie dann selbst über den Namen.
   const setClientWithoutAddress = (name: string) => {
-    setForm((prev) => ({ ...prev, clientCompany: name.trim(), clientAddress: '' }));
+    setForm((prev) => ({
+      ...prev,
+      clientCompany: name.trim(),
+      clientAddress: '',
+      creditNote: sendsCreditNote(name.trim() || prev.loadingCompany),
+    }));
     setActivePicker(null);
   };
   const typedClient = companySearch.trim();
@@ -299,6 +330,14 @@ export function ExternalOrderForm({
       !vehicleType.trim()
     ) {
       showAlert(t('common', 'error'), t('chefExternalOrder', 'alertFillFields'));
+      return;
+    }
+
+    // Weitere Stellen: ganz leere fallen beim Speichern weg, angefangene
+    // brauchen eine Adresse — ohne weiß der Fahrer nicht, wohin.
+    const extraStops = [...cleanStops(form.extraLoadingStops), ...cleanStops(form.extraUnloadingStops)];
+    if (extraStops.some((stop) => !stop.address)) {
+      showAlert(t('common', 'error'), t('extraStops', 'alertAddressMissing'));
       return;
     }
 
@@ -360,6 +399,10 @@ export function ExternalOrderForm({
           ? form.clientAddress
           : t('chefOwnOrder', 'clientHint')}
       </Text>
+      <CreditNoteCheckbox
+        checked={form.creditNote}
+        onChange={(checked) => setForm((prev) => ({ ...prev, creditNote: checked }))}
+      />
 
       <Text style={styles.sectionTitle}>{t('chefExternalOrder', 'recipientSection')}</Text>
       <View style={styles.comboRow}>
@@ -469,6 +512,11 @@ export function ExternalOrderForm({
         value={form.loadingMeters}
         onChangeText={set('loadingMeters')}
       />
+      <ExtraStopsEditor
+        kind="loading"
+        stops={form.extraLoadingStops}
+        onChange={(stops) => setForm((prev) => ({ ...prev, extraLoadingStops: stops }))}
+      />
 
         </View>
         <View style={styles.pairItem}>
@@ -517,6 +565,11 @@ export function ExternalOrderForm({
         placeholder={t('chefExternalOrder', 'addressLabel')}
         value={form.unloadingAddress}
         onChangeText={set('unloadingAddress')}
+      />
+      <ExtraStopsEditor
+        kind="unloading"
+        stops={form.extraUnloadingStops}
+        onChange={(stops) => setForm((prev) => ({ ...prev, extraUnloadingStops: stops }))}
       />
 
         </View>

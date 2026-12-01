@@ -13,6 +13,7 @@ import {
 import { billingCompanyOf } from '@/app/services/invoiceService';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { DeleteOrderModal } from '@/components/DeleteOrderModal';
+import { CreditNotePanel } from '@/components/CreditNotePanel';
 import { InvoiceForm } from '@/components/InvoiceForm';
 import { OrderDocuments } from '@/components/OrderDocuments';
 import { OwnOrderForm } from '@/components/OwnOrderForm';
@@ -40,6 +41,9 @@ export default function ChefOrderDetailScreen() {
 
   const [order, setOrder] = useState<Order | undefined | null>(undefined);
   const [price, setPrice] = useState('');
+  // Hochzählen baut das Formular neu auf: Es übernimmt den Preis nur beim
+  // ersten Anzeigen, nach einer Gutschrift muss es den neuen zeigen.
+  const [formVersion, setFormVersion] = useState(0);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [isAssigning, setIsAssigning] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
@@ -305,8 +309,27 @@ export default function ChefOrderDetailScreen() {
           </View>
         ) : null}
 
-        {/* Erst ab hier sinnvoll: abgerechnet wird, was gefahren wurde. */}
-        {order.status === 'completed' ? (
+        {/* Erst ab hier sinnvoll: abgerechnet wird, was gefahren wurde.
+            Schickt der Kunde eine Gutschrift, gibt es keine Rechnung. */}
+        {order.status === 'completed' && order.creditNote ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t('creditNote', 'title')}</Text>
+            <CreditNotePanel
+              orderId={order.id}
+              external={false}
+              price={price}
+              onSaved={() => {
+                if (!id) return;
+                getOrderPrice(id)
+                  .then((newPrice) => {
+                    setPrice(newPrice);
+                    setFormVersion((v) => v + 1);
+                  })
+                  .catch(() => {});
+              }}
+            />
+          </View>
+        ) : order.status === 'completed' ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>{t('chefInvoice', 'title')}</Text>
             <InvoiceForm
@@ -373,6 +396,7 @@ export default function ChefOrderDetailScreen() {
         </View>
         
         <OwnOrderForm
+          key={formVersion}
           initialValues={order}
           initialPrice={price}
           submitLabel={t('chefOwnOrder', 'saveButton')}

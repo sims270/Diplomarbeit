@@ -9,6 +9,7 @@ import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { useAuth } from '@/app/context/AuthContext';
+import { showAlert, showConfirm } from '@/lib/alert';
 import { isoToGerman } from '@/lib/dateFormat';
 import { formatAmount } from '@/lib/invoiceTotals';
 import { ALL_PERIOD, isDateInPeriod } from '@/lib/orderPeriod';
@@ -16,10 +17,12 @@ import {
   type BillableOrder,
   getBillableOrders,
   getInvoiceSummaries,
+  getPendingCreditNoteOrders,
   type InvoiceSummary,
 } from '@/app/services/invoiceService';
+import { setCompanyCreditNote } from '@/app/services/creditNoteService';
 
-type Tab = 'open' | 'created';
+type Tab = 'open' | 'credit' | 'created';
 
 /**
  * Rechnungen im Überblick: was noch verrechnet gehört und was schon
@@ -34,8 +37,13 @@ export default function InvoicesScreen() {
   const { isOfflineMode } = useAuth();
   const params = useLocalSearchParams<{ tab?: string }>();
 
-  const [tab, setTab] = useState<Tab>(params.tab === 'created' ? 'created' : 'open');
+  const [tab, setTab] = useState<Tab>(
+    params.tab === 'created' ? 'created' : params.tab === 'credit' ? 'credit' : 'open'
+  );
   const [billable, setBillable] = useState<BillableOrder[]>([]);
+  // Gutschrift-Aufträge, deren Gutschrift noch fehlt (creditNoteService).
+  const [pendingCredit, setPendingCredit] = useState<BillableOrder[]>([]);
+  const [isSwitching, setIsSwitching] = useState(false);
   const [invoices, setInvoices] = useState<InvoiceSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -49,6 +57,10 @@ export default function InvoicesScreen() {
     () => billable.filter((order) => isDateInPeriod(order.date, period)),
     [billable, period]
   );
+  const visibleCredit = useMemo(
+    () => pendingCredit.filter((order) => isDateInPeriod(order.date, period)),
+    [pendingCredit, period]
+  );
   const visibleInvoices = useMemo(
     () => invoices.filter((invoice) => isDateInPeriod(invoice.rechnungsdatum, period)),
     [invoices, period]
@@ -57,8 +69,13 @@ export default function InvoicesScreen() {
   const load = useCallback(async () => {
     setLoadError(null);
     try {
-      const [open, created] = await Promise.all([getBillableOrders(), getInvoiceSummaries()]);
+      const [open, credit, created] = await Promise.all([
+        getBillableOrders(),
+        getPendingCreditNoteOrders(),
+        getInvoiceSummaries(),
+      ]);
       setBillable(open);
+      setPendingCredit(credit);
       setInvoices(created);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : '');
@@ -78,16 +95,99 @@ export default function InvoicesScreen() {
 
   // Nach Kunde gruppiert: Sammelrechnungen gehen an einen Kunden, so sieht
   // der Chef auf einen Blick, was zusammen auf eine Rechnung passt.
-  const groups = useMemo(() => {
-    const map = new Map<string, BillableOrder[]>();
-    for (const order of visibleBillable) {
-      const key = order.billingCompany || t('common', 'unknown');
-      const list = map.get(key);
-      if (list) list.push(order);
-      else map.set(key, [order]);
-    }
-    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [visibleBillable, t]);
+  const groupByCompany = useCallback(
+    (orders: BillableOrder[]) => {
+      const map = new Map<string, BillableOrder[]>();
+      for (const order of orders) {
+        const key = order.billingCompany || t('common', 'unknown');
+        const list = map.get(key);
+        if (list) list.push(order);
+        else map.set(key, [order]);
+      }
+      return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    },
+    [t]
+  );
+  const groups = useMemo(() => groupByCompany(visibleBillable), [groupByCompany, visibleBillable]);
+  const creditGroups = useMemo(
+    () => groupByCompany(visibleCredit),
+    [groupByCompany, visibleCredit]
+  );
+
+  // Kunde auf Gutschrift umstellen (oder zurück): gilt für alle seine
+  // Standorte und seine noch nicht verrechneten Aufträge.
+  const switchCompany = (company: string, toCreditNote: boolean) => {
+    showConfirm(
+      t('creditNote', toCreditNote ? 'markCreditNoteTitle' : 'markInvoiceTitle'),
+      t('creditNote', toCreditNote ? 'markCreditNoteMessage' : 'markInvoiceMessage').replace(
+        '{company}',
+        company
+      ),
+      async () => {
+        setIsSwitching(true);
+        try {
+          await setCompanyCreditNote(company, toCreditNote);
+          await load();
+        } catch (error) {
+          showAlert(
+            t('common', 'error'),
+            error instanceof Error ? error.message : t('creditNote', 'markFailed')
+          );
+        } finally {
+          setIsSwitching(false);
+        }
+      },
+      {
+        confirmText: t('creditNote', toCreditNote ? 'markCreditNote' : 'markInvoice'),
+        cancelText: t('common', 'cancel'),
+      }
+    );
+  };
+
+  // Eine Kundengruppe mit ihren Aufträgen — gleich in "Offen" und
+  // "Gutschrift ausstehend", nur der Knopf im Kopf schaltet in die andere
+  // Richtung.
+  const renderGroup = (company: string, orders: BillableOrder[], toCreditNote: boolean) => (
+    <View key={company} style={styles.card}>
+      <View style={styles.groupHeader}>
+        <Text style={styles.groupTitle}>{company}</Text>
+        <Text style={styles.groupCount}>
+          {orders.length === 1
+            ? t('invoices', 'orderCountOne')
+            : `${orders.length} ${t('invoices', 'orderCountMany')}`}
+        </Text>
+      </View>
+      {company !== t('common', 'unknown') && (
+        <FluidPressable
+          style={[styles.switchButton, isSwitching && styles.disabled]}
+          onPress={() => switchCompany(company, toCreditNote)}
+          disabled={isSwitching}
+        >
+          <Text style={styles.switchButtonText}>
+            {t('creditNote', toCreditNote ? 'markCreditNote' : 'markInvoice')}
+          </Text>
+        </FluidPressable>
+      )}
+      {orders.map((order) => (
+        <FluidPressable
+          key={order.id}
+          style={styles.row}
+          onPress={() => openOrder(order.id, order.external)}
+        >
+          <View style={styles.rowMain}>
+            <Text style={styles.rowTitle}>
+              Nr. {order.orderNr}
+              {order.external ? ` · ${t('invoices', 'externalBadge')}` : ''}
+            </Text>
+            <Text style={styles.rowSub} numberOfLines={1}>
+              {order.loadingCompany || '—'} → {order.unloadingCompany || '—'}
+            </Text>
+          </View>
+          <Text style={styles.rowDate}>{order.date ? isoToGerman(order.date) : '—'}</Text>
+        </FluidPressable>
+      ))}
+    </View>
+  );
 
   const openOrder = (id: string, external: boolean) =>
     router.push(
@@ -126,6 +226,14 @@ export default function InvoicesScreen() {
             </Text>
           </FluidPressable>
           <FluidPressable
+            style={[styles.tab, tab === 'credit' && styles.tabActive]}
+            onPress={() => setTab('credit')}
+          >
+            <Text style={[styles.tabText, tab === 'credit' && styles.tabTextActive]}>
+              {t('creditNote', 'tab')} ({visibleCredit.length})
+            </Text>
+          </FluidPressable>
+          <FluidPressable
             style={[styles.tab, tab === 'created' && styles.tabActive]}
             onPress={() => setTab('created')}
           >
@@ -158,38 +266,20 @@ export default function InvoicesScreen() {
           ) : (
             <>
               <Text style={styles.hint}>{t('invoices', 'openHint')}</Text>
-              {groups.map(([company, orders]) => (
-                <View key={company} style={styles.card}>
-                  <View style={styles.groupHeader}>
-                    <Text style={styles.groupTitle}>{company}</Text>
-                    <Text style={styles.groupCount}>
-                      {orders.length === 1
-                        ? t('invoices', 'orderCountOne')
-                        : `${orders.length} ${t('invoices', 'orderCountMany')}`}
-                    </Text>
-                  </View>
-                  {orders.map((order) => (
-                    <FluidPressable
-                      key={order.id}
-                      style={styles.row}
-                      onPress={() => openOrder(order.id, order.external)}
-                    >
-                      <View style={styles.rowMain}>
-                        <Text style={styles.rowTitle}>
-                          Nr. {order.orderNr}
-                          {order.external ? ` · ${t('invoices', 'externalBadge')}` : ''}
-                        </Text>
-                        <Text style={styles.rowSub} numberOfLines={1}>
-                          {order.loadingCompany || '—'} → {order.unloadingCompany || '—'}
-                        </Text>
-                      </View>
-                      <Text style={styles.rowDate}>
-                        {order.date ? isoToGerman(order.date) : '—'}
-                      </Text>
-                    </FluidPressable>
-                  ))}
-                </View>
-              ))}
+              {groups.map(([company, orders]) => renderGroup(company, orders, true))}
+            </>
+          )
+        ) : tab === 'credit' ? (
+          creditGroups.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyStateText}>
+                {period === ALL_PERIOD ? t('creditNote', 'tabEmpty') : t('invoices', 'periodEmpty')}
+              </Text>
+            </View>
+          ) : (
+            <>
+              <Text style={styles.hint}>{t('creditNote', 'tabHint')}</Text>
+              {creditGroups.map(([company, orders]) => renderGroup(company, orders, false))}
             </>
           )
         ) : visibleInvoices.length === 0 ? (
@@ -303,6 +393,17 @@ const createStyles = (theme: AppTheme) => {
       color: c.text,
       flexShrink: 1,
     },
+    switchButton: {
+      alignSelf: 'flex-start',
+      paddingVertical: Spacing.xxs,
+      marginBottom: Spacing.xs,
+    },
+    switchButtonText: {
+      ...Typography.footnote,
+      fontWeight: '600',
+      color: c.tint,
+    },
+    disabled: u.disabled,
     groupCount: {
       ...Typography.footnote,
       fontWeight: '600',

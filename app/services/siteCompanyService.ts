@@ -14,6 +14,8 @@ export interface SiteCompany {
   name: string;
   /** Vollständige Anschrift "Straße, A-PLZ Ort" — fertig für das Adressfeld des Formulars, leer wenn zur Firma nichts hinterlegt ist. */
   address: string;
+  /** Kunde schickt Gutschriften statt Rechnungen (20261201120000_credit_notes.sql). */
+  sendsCreditNote?: boolean;
 }
 
 /**
@@ -80,7 +82,9 @@ export async function addSiteCompanyIfNew(name: string, address = ''): Promise<v
 export async function getSiteCompanies(): Promise<SiteCompany[]> {
   const { data, error } = await supabase
     .from('site_companies')
-    .select('name, strasse, plz, ort')
+    // Alle Spalten: Fehlt sends_credit_note noch (Migration nicht
+    // eingespielt), bleibt die Liste trotzdem nutzbar.
+    .select('*')
     .order('name');
 
   if (error) {
@@ -91,6 +95,7 @@ export async function getSiteCompanies(): Promise<SiteCompany[]> {
   const companies = data.map((row) => ({
     name: row.name as string,
     address: formatCompanyAddress(row as AddressRow),
+    sendsCreditNote: row.sends_credit_note === true,
   }));
 
   // Ein Standort, nicht eine Firma: Dieselbe Firma kommt mehrfach vor, wenn

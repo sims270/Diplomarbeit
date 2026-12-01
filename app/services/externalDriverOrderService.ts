@@ -1,3 +1,4 @@
+import { type ExtraStop, parseStops } from '@/lib/extraStops';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -31,6 +32,11 @@ export interface ExternalDriverOrder {
   unloadingTimeUntil: string;
   unloadingCompany: string;
   unloadingAddress: string;
+
+  /** Weitere Ladestellen nach der ersten (lib/extraStops.ts); meist leer. */
+  extraLoadingStops: ExtraStop[];
+  /** Weitere Entladestellen nach der ersten; meist leer. */
+  extraUnloadingStops: ExtraStop[];
 
   vehicleType: string;
   notes: string;
@@ -90,6 +96,8 @@ function rowToOrder(row: any): ExternalDriverOrder {
     unloadingTimeUntil: row.unloading_time_until ?? '',
     unloadingCompany: row.unloading_company ?? '',
     unloadingAddress: row.unloading_address ?? '',
+    extraLoadingStops: parseStops(row.extra_loading_stops),
+    extraUnloadingStops: parseStops(row.extra_unloading_stops),
     vehicleType: row.vehicle_type ?? '',
     notes: row.notes ?? '',
     licensePlate: row.license_plate ?? '',

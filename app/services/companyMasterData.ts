@@ -28,6 +28,8 @@ export interface NewCompany {
   uidNummer: string;
   /** Freiwillig — die Kontonummer aus BMD, daraus wird die Kundennummer. */
   bmdKtoNr: string;
+  /** Nur Kunden: schickt Gutschriften statt Rechnungen. */
+  sendsCreditNote?: boolean;
 }
 
 /**
@@ -51,7 +53,7 @@ function storedPostcode(land: string, plz: string): string {
 export async function createCompany(
   table: CompanyTable,
   company: NewCompany
-): Promise<{ name: string; address: string }> {
+): Promise<{ name: string; address: string; sendsCreditNote: boolean }> {
   const name = normalizeCompanyName(company.name);
   if (!name) throw new Error('Bitte einen Firmennamen eintragen.');
 
@@ -68,6 +70,8 @@ export async function createCompany(
           ...row,
           uid_nummer: company.uidNummer.trim() || null,
           bmd_kto_nr: company.bmdKtoNr.trim() || null,
+          // Nur wenn gesetzt: So geht das Anlegen auch ohne die Spalte.
+          ...(company.sendsCreditNote ? { sends_credit_note: true } : {}),
         }
       : row;
 
@@ -79,5 +83,9 @@ export async function createCompany(
     throw new Error(error.message);
   }
 
-  return { name, address: formatCompanyAddress(row) };
+  return {
+    name,
+    address: formatCompanyAddress(row),
+    sendsCreditNote: table === 'site_companies' && !!company.sendsCreditNote,
+  };
 }

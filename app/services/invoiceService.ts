@@ -252,7 +252,7 @@ export async function removeInvoiceItem(invoiceId: string, itemId: string): Prom
 }
 
 const BILLABLE_COLUMNS =
-  'id, order_nr, client_company, loading_company, unloading_company, loading_date, unloading_date';
+  'id, order_nr, client_company, loading_company, unloading_company, loading_date, unloading_date, credit_note';
 
 /**
  * Wer die Rechnung zu einem Auftrag bekommt: der eingetragene Auftraggeber,
@@ -271,7 +271,27 @@ export function billingCompanyOf(order: { clientCompany: string; loadingCompany:
  * aller drei Tabellen.
  */
 export async function getBillableOrders(): Promise<BillableOrder[]> {
-  type Row = Record<'id' | 'order_nr' | 'client_company' | 'loading_company' | 'unloading_company' | 'loading_date' | 'unloading_date', string | null>;
+  return (await getUnbilledOrders()).filter((order) => !order.creditNote);
+}
+
+/**
+ * Erledigte Gutschrift-Aufträge, deren Gutschrift noch nicht eingetragen ist
+ * (app/chef/invoices.tsx, Reiter "Gutschrift ausstehend").
+ */
+export async function getPendingCreditNoteOrders(): Promise<BillableOrder[]> {
+  const [orders, received] = await Promise.all([
+    getUnbilledOrders(),
+    fetchAll<{ order_id: string | null; external_order_id: string | null }>((from, to) =>
+      supabase.from('credit_notes').select('order_id, external_order_id').order('id').range(from, to)
+    ),
+  ]);
+  const done = new Set(received.map((row) => (row.order_id ?? row.external_order_id) as string));
+  return orders.filter((order) => order.creditNote && !done.has(order.id));
+}
+
+/** Erledigt und auf keiner Rechnung — mit und ohne Gutschrift. */
+async function getUnbilledOrders(): Promise<(BillableOrder & { creditNote: boolean })[]> {
+  type Row = Record<'id' | 'order_nr' | 'client_company' | 'loading_company' | 'unloading_company' | 'loading_date' | 'unloading_date', string | null> & { credit_note: boolean | null };
 
   const [orders, externalOrders, items] = await Promise.all([
     fetchAll<Row>((from, to) =>
@@ -298,6 +318,7 @@ export async function getBillableOrders(): Promise<BillableOrder[]> {
     loadingCompany: row.loading_company ?? '',
     unloadingCompany: row.unloading_company ?? '',
     date: row.loading_date ?? row.unloading_date ?? '',
+    creditNote: row.credit_note === true,
   });
 
   // Neueste zuerst, eigene und Fremdaufträge gemischt; ohne Datum ans Ende.

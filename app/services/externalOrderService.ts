@@ -1,5 +1,6 @@
 import { parseAmount } from '@/app/services/invoiceService';
 import { deleteOrderWithDocuments } from '@/app/services/orderDeletionService';
+import { cleanStops, type ExtraStop, parseStops } from '@/lib/extraStops';
 import { fetchAll } from '@/lib/fetchAll';
 import { formatAmount } from '@/lib/invoiceTotals';
 import { supabase } from '@/lib/supabase';
@@ -41,6 +42,11 @@ export interface ExternalOrder {
   unloadingCompany: string;
   unloadingAddress: string;
 
+  /** Weitere Ladestellen nach der ersten (lib/extraStops.ts); meist leer. */
+  extraLoadingStops: ExtraStop[];
+  /** Weitere Entladestellen nach der ersten; meist leer. */
+  extraUnloadingStops: ExtraStop[];
+
   freightRate: string;
   deadlineSurcharge: string;
   paymentTerms: string;
@@ -60,6 +66,11 @@ export interface ExternalOrder {
   clientCompany: string;
   /** Anschrift des Auftraggebers, aus der Firmenliste mitgenommen; leer, wenn getippt. */
   clientAddress: string;
+  /**
+   * true = der Kunde schickt eine Gutschrift statt einer Rechnung
+   * (20261201120000_credit_notes.sql). Dann verlangt die App keine Rechnung.
+   */
+  creditNote: boolean;
 
   /**
    * 'pending' bis zum Abschluss, dann 'completed' — wie bei den eigenen
@@ -153,6 +164,8 @@ function rowToOrder(row: any): ExternalOrder {
     unloadingTimeUntil: row.unloading_time_until,
     unloadingCompany: row.unloading_company,
     unloadingAddress: row.unloading_address,
+    extraLoadingStops: parseStops(row.extra_loading_stops),
+    extraUnloadingStops: parseStops(row.extra_unloading_stops),
     freightRate: row.freight_rate,
     deadlineSurcharge: row.deadline_surcharge,
     paymentTerms: row.payment_terms,
@@ -162,6 +175,7 @@ function rowToOrder(row: any): ExternalOrder {
     driverName: row.driver_name ?? '',
     clientCompany: row.client_company ?? '',
     clientAddress: row.client_address ?? '',
+    creditNote: row.credit_note === true,
     status: row.status ?? 'pending',
     completedAt: row.completed_at ?? null,
     customerPrice: row.customer_price == null ? '' : formatAmount(Number(row.customer_price)),
@@ -195,6 +209,8 @@ function fieldsToRow(data: ExternalOrderFields): Record<string, unknown> {
     unloading_time_until: data.unloadingTimeUntil,
     unloading_company: data.unloadingCompany,
     unloading_address: data.unloadingAddress,
+    extra_loading_stops: cleanStops(data.extraLoadingStops),
+    extra_unloading_stops: cleanStops(data.extraUnloadingStops),
     freight_rate: data.freightRate,
     deadline_surcharge: data.deadlineSurcharge,
     payment_terms: data.paymentTerms,
@@ -205,6 +221,7 @@ function fieldsToRow(data: ExternalOrderFields): Record<string, unknown> {
     client_company: data.clientCompany.trim(),
     // Ohne Auftraggeber auch keine Anschrift — sonst bliebe eine alte stehen.
     client_address: data.clientCompany.trim() ? data.clientAddress.trim() : '',
+    credit_note: data.creditNote,
     customer_price: parseAmount(data.customerPrice),
   };
 

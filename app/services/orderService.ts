@@ -1,4 +1,5 @@
 import { deleteOrderWithDocuments } from '@/app/services/orderDeletionService';
+import { cleanStops, type ExtraStop, parseStops } from '@/lib/extraStops';
 import { fetchAll } from '@/lib/fetchAll';
 import { supabase } from '@/lib/supabase';
 
@@ -64,6 +65,11 @@ export interface Order {
   unloadingCompany: string;
   unloadingAddress: string;
 
+  /** Weitere Ladestellen nach der ersten (lib/extraStops.ts); meist leer. */
+  extraLoadingStops: ExtraStop[];
+  /** Weitere Entladestellen nach der ersten; meist leer. */
+  extraUnloadingStops: ExtraStop[];
+
   /**
    * Auftraggeber — bekommt die Rechnung. Leer = die Ladestelle ist der
    * Auftraggeber. Nur für die Rechnung: steht auf keinem PDF und nicht in
@@ -72,6 +78,11 @@ export interface Order {
   clientCompany: string;
   /** Anschrift des Auftraggebers, aus der Firmenliste mitgenommen; leer, wenn getippt. */
   clientAddress: string;
+  /**
+   * true = der Kunde schickt eine Gutschrift statt einer Rechnung
+   * (20261201120000_credit_notes.sql). Dann verlangt die App keine Rechnung.
+   */
+  creditNote: boolean;
 }
 
 // orderNr stays editable: leaving it blank auto-assigns the next number
@@ -135,8 +146,11 @@ function rowToOrder(row: any): Order {
     unloadingTimeUntil: row.unloading_time_until,
     unloadingCompany: row.unloading_company,
     unloadingAddress: row.unloading_address,
+    extraLoadingStops: parseStops(row.extra_loading_stops),
+    extraUnloadingStops: parseStops(row.extra_unloading_stops),
     clientCompany: row.client_company ?? '',
     clientAddress: row.client_address ?? '',
+    creditNote: row.credit_note === true,
   };
 }
 
@@ -160,9 +174,12 @@ function fieldsToRow(data: OrderFields): Record<string, unknown> {
     unloading_time_until: data.unloadingTimeUntil,
     unloading_company: data.unloadingCompany,
     unloading_address: data.unloadingAddress,
+    extra_loading_stops: cleanStops(data.extraLoadingStops),
+    extra_unloading_stops: cleanStops(data.extraUnloadingStops),
     client_company: data.clientCompany.trim(),
     // Ohne Auftraggeber auch keine Anschrift — sonst bliebe eine alte stehen.
     client_address: data.clientCompany.trim() ? data.clientAddress.trim() : '',
+    credit_note: data.creditNote,
   };
 
   if (data.orderNr.trim()) {

@@ -26,8 +26,14 @@ export interface RevenueTrip {
   licensePlate: string | null;
   freightKm: number | null;
   emptyKm: number | null;
-  /** Aus der Rechnung; null, solange keine Rechnung oder kein Preis eingetragen ist. */
+  /**
+   * Aus der Rechnung; null, solange keine Rechnung oder kein Preis eingetragen
+   * ist. Bei Gutschrift-Aufträgen gibt es keine Rechnung, dort gilt der Preis
+   * am Auftrag (den die eingetragene Gutschrift setzt).
+   */
   price: number | null;
+  /** Der Kunde schickt eine Gutschrift statt einer Rechnung. */
+  creditNote: boolean;
   direction: string;
 }
 
@@ -44,15 +50,16 @@ interface RevenueOrderRow {
   empty_km: number | null;
   freight_km: number | null;
   direction: string | null;
+  credit_note: boolean | null;
 }
 
 export async function getRevenueTrips(): Promise<RevenueTrip[]> {
-  const [orders, invoiceItems] = await Promise.all([
+  const [orders, invoiceItems, orderPrices] = await Promise.all([
     fetchAll<RevenueOrderRow>((from, to) =>
       supabase
         .from('orders')
         .select(
-          'id, order_nr, cargo_type, loading_date, unloading_date, license_plate, empty_km, freight_km, direction'
+          'id, order_nr, cargo_type, loading_date, unloading_date, license_plate, empty_km, freight_km, direction, credit_note'
         )
         .eq('status', 'completed')
         .order('loading_date', { ascending: false, nullsFirst: false })
@@ -61,6 +68,9 @@ export async function getRevenueTrips(): Promise<RevenueTrip[]> {
     ),
     fetchAll<{ order_id: string | null; preis: string | number | null }>((from, to) =>
       supabase.from('invoice_items').select('order_id, preis').order('id').range(from, to)
+    ),
+    fetchAll<{ order_id: string; preis: string | number | null }>((from, to) =>
+      supabase.from('order_prices').select('order_id, preis').order('order_id').range(from, to)
     ),
   ]);
 
@@ -72,6 +82,10 @@ export async function getRevenueTrips(): Promise<RevenueTrip[]> {
     ])
   );
 
+  const orderPriceById = new Map(
+    orderPrices.map((row) => [row.order_id, row.preis === null ? null : Number(row.preis)])
+  );
+
   return orders.map((row) => ({
     orderId: row.id,
     orderNr: row.order_nr,
@@ -80,7 +94,10 @@ export async function getRevenueTrips(): Promise<RevenueTrip[]> {
     licensePlate: row.license_plate ?? null,
     freightKm: row.freight_km ?? null,
     emptyKm: row.empty_km ?? null,
-    price: prices.get(row.id) ?? null,
+    price:
+      prices.get(row.id) ??
+      (row.credit_note === true ? (orderPriceById.get(row.id) ?? null) : null),
+    creditNote: row.credit_note === true,
     direction: row.direction ?? '',
   }));
 }

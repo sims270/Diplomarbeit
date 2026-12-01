@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, ScrollView, View, Text, FlatList } from 
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
 import { StatusCard } from '@/components/status-card';
+import { ExtraStopLines } from '@/components/ExtraStopLines';
 import { Colors, Layout, Radius, shadow, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
@@ -214,6 +215,12 @@ export default function DriverDashboardScreen() {
                     <Text style={styles.timeText}>
                       {formatDateTime(item.loadingDate, item.loadingTimeFrom, item.loadingTimeUntil)}
                     </Text>
+                    <ExtraStopLines
+                      stops={item.extraLoadingStops}
+                      kind="loading"
+                      textStyle={styles.locationText}
+                      timeStyle={styles.timeText}
+                    />
                   </View>
 
                   <View style={styles.locationItem}>
@@ -224,6 +231,12 @@ export default function DriverDashboardScreen() {
                     <Text style={styles.timeText}>
                       {formatDateTime(item.unloadingDate, item.unloadingTimeFrom, item.unloadingTimeUntil)}
                     </Text>
+                    <ExtraStopLines
+                      stops={item.extraUnloadingStops}
+                      kind="unloading"
+                      textStyle={styles.locationText}
+                      timeStyle={styles.timeText}
+                    />
                   </View>
 
                   {item.cargoDescription ? (

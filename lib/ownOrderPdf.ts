@@ -1,5 +1,6 @@
 import type { Order } from '@/app/services/orderService';
 import { dateToIso, isoToGerman } from '@/lib/dateFormat';
+import { extraStopsPdfRows } from '@/lib/extraStops';
 import {
   escapeHtml,
   fieldRow,
@@ -66,10 +67,12 @@ ${PDF_STYLES}
 
     ${fieldRow('Ladetermin:', escapeHtml(loadingUntil), { gap: driverUsername ? 2 : 0, bold: true })}
     ${fieldRow('Ladestelle:', place(order.loadingCompany, order.loadingAddress), { gap: 1 })}
+    ${extraStopsPdfRows(order.extraLoadingStops, 'loading', order.loadingCompany)}
     ${order.referenceNumber.trim() ? fieldRow('Referenznummer:', lines(order.referenceNumber), { gap: 2 }) : ''}
     ${fieldRow('Ladegut:', place(order.cargoDescription, order.loadingMeters), { gap: 2 })}
     ${fieldRow('Entladetermin:', escapeHtml(unloadingUntil), { gap: 2, bold: true })}
     ${fieldRow('Entladestelle:', place(order.unloadingCompany, order.unloadingAddress), { gap: 2 })}
+    ${extraStopsPdfRows(order.extraUnloadingStops, 'unloading', order.unloadingCompany)}
 
     ${footer('Seite | 1')}
   </div>

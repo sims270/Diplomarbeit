@@ -68,6 +68,9 @@ interface OrderRow {
   unloading_date: string | null;
   unloading_company: string;
   unloading_address: string;
+  /** Weitere Lade- und Entladestellen (20261201110000_extra_stops.sql). */
+  extra_loading_stops: unknown;
+  extra_unloading_stops: unknown;
   /** Auftraggeber, der die Rechnung bekommt; '' = die Ladestelle. */
   client_company: string;
   /** Seine Anschrift aus der Firmenliste; '' = über den Namen nachschlagen. */
@@ -79,7 +82,8 @@ interface OrderRow {
 /** Die Spalten gibt es in orders und external_orders gleichermaßen. */
 const ORDER_COLUMNS =
   "id, order_nr, status, loading_date, loading_company, loading_address, loading_meters, " +
-  "cargo_description, unloading_date, unloading_company, unloading_address, client_company, client_address";
+  "cargo_description, unloading_date, unloading_company, unloading_address, client_company, client_address, " +
+  "extra_loading_stops, extra_unloading_stops";
 
 /**
  * Der Rechnungskopf, wie er in public.invoices steht — jedes Feld
@@ -296,6 +300,27 @@ function splitAddress(address: string): { street: string; town: string } {
 }
 
 /**
+ * "lt. Weisung in A-8700 Leoben / A-8605 Kapfenberg": der Ort der ersten
+ * Stelle und die Orte aller weiteren (extra_loading_stops bzw.
+ * extra_unloading_stops, 20261201110000_extra_stops.sql). Derselbe Ort
+ * zweimal steht nur einmal da.
+ */
+function weisungText(firstAddress: string, extraStops: unknown): string {
+  const extras = Array.isArray(extraStops)
+    ? extraStops.map((stop) =>
+      stop && typeof stop === "object" && typeof (stop as { address?: unknown }).address === "string"
+        ? (stop as { address: string }).address
+        : ""
+    )
+    : [];
+  const towns = [firstAddress, ...extras]
+    .map((address) => splitAddress(address).town)
+    .filter(Boolean);
+  const unique = [...new Set(towns)];
+  return unique.length ? `lt. Weisung in ${unique.join(" / ")}` : "";
+}
+
+/**
  * Länderkürzel aus einer Ortsangabe: "A-8770 Musterdorf" → "A",
  * "D-58762 Altena" → "D".
  *
@@ -491,16 +516,13 @@ async function loadCompletedOrders(
  * external_orders.customer_price; ohne Eintrag bleibt er leer.
  */
 function itemPrefill(order: OrderRow, preis: string | number | null) {
-  const loading = splitAddress(order.loading_address);
-  const unloading = splitAddress(order.unloading_address);
-
   return {
     position_datum: order.loading_date,
     bezeichnung: buildDescription(order.cargo_description, order.loading_meters),
     transportnr: order.order_nr,
-    ladestelle: loading.town ? `lt. Weisung in ${loading.town}` : "",
+    ladestelle: weisungText(order.loading_address, order.extra_loading_stops),
     ladedatum: order.loading_date,
-    entladestelle: unloading.town ? `lt. Weisung in ${unloading.town}` : "",
+    entladestelle: weisungText(order.unloading_address, order.extra_unloading_stops),
     entladedatum: order.unloading_date,
     preis,
   };

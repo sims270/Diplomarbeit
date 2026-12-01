@@ -37,6 +37,8 @@ interface OrderRow {
   completed_at: string | null;
   direction: string | null;
   license_plate: string | null;
+  /** Gutschrift statt Rechnung (20261201120000_credit_notes.sql). */
+  credit_note: boolean | null;
 }
 
 interface InvoiceRow {
@@ -204,14 +206,15 @@ Deno.serve(async (req) => {
 
   let orders: OrderRow[];
   let invoices: InvoiceRow[];
+  let orderPrices: InvoiceRow[];
   let platesResult;
   try {
-    [orders, invoices, platesResult] = await Promise.all([
+    [orders, invoices, orderPrices, platesResult] = await Promise.all([
       fetchAll<OrderRow>((from, to) =>
         adminClient
           .from("orders")
           .select(
-            "id, order_nr, cargo_type, empty_km, freight_km, loading_date, unloading_date, completed_at, direction, license_plate",
+            "id, order_nr, cargo_type, empty_km, freight_km, loading_date, unloading_date, completed_at, direction, license_plate, credit_note",
           )
           .eq("status", "completed")
           .order("id")
@@ -219,6 +222,9 @@ Deno.serve(async (req) => {
       ),
       fetchAll<InvoiceRow>((from, to) =>
         adminClient.from("invoice_items").select("order_id, preis").order("id").range(from, to)
+      ),
+      fetchAll<InvoiceRow>((from, to) =>
+        adminClient.from("order_prices").select("order_id, preis").order("order_id").range(from, to)
       ),
       adminClient
         .from("license_plates")
@@ -239,6 +245,17 @@ Deno.serve(async (req) => {
       toNumberOrNull(row.preis),
     ]),
   );
+
+  // Gutschrift-Aufträge haben keine Rechnung: Dort gilt der Preis am
+  // Auftrag, den die eingetragene Gutschrift setzt.
+  const creditNoteOrders = new Set(
+    orders.filter((order) => order.credit_note === true).map((order) => order.id),
+  );
+  for (const row of orderPrices) {
+    if (creditNoteOrders.has(row.order_id) && !prices.has(row.order_id)) {
+      prices.set(row.order_id, toNumberOrNull(row.preis));
+    }
+  }
 
   const blocks = buildBlocks(
     orders,

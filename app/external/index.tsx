@@ -6,6 +6,7 @@ import {
   type MyExternalAccess,
 } from '@/app/services/externalDriverOrderService';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
+import { ExtraStopLines } from '@/components/ExtraStopLines';
 import { Header } from '@/components/header';
 import { Colors, shadow, Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
@@ -106,6 +107,12 @@ export default function ExternalDriverHomeScreen() {
           <Text style={styles.timeText}>
             {formatDateTime(order.loadingDate, order.loadingTimeFrom, order.loadingTimeUntil)}
           </Text>
+          <ExtraStopLines
+            stops={order.extraLoadingStops}
+            kind="loading"
+            textStyle={styles.locationText}
+            timeStyle={styles.timeText}
+          />
         </View>
 
         <View style={styles.locationItem}>
@@ -117,6 +124,12 @@ export default function ExternalDriverHomeScreen() {
           <Text style={styles.timeText}>
             {formatDateTime(order.unloadingDate, order.unloadingTimeFrom, order.unloadingTimeUntil)}
           </Text>
+          <ExtraStopLines
+            stops={order.extraUnloadingStops}
+            kind="unloading"
+            textStyle={styles.locationText}
+            timeStyle={styles.timeText}
+          />
         </View>
       </FluidPressable>
     );

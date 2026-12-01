@@ -1,5 +1,6 @@
 import type { ExternalOrder } from '@/app/services/externalOrderService';
 import { dateToIso, isoToGerman } from '@/lib/dateFormat';
+import { extraStopsPdfRows } from '@/lib/extraStops';
 import {
   escapeHtml,
   fieldRow,
@@ -254,10 +255,12 @@ ${PDF_STYLES}
 
     ${fieldRow('Ladetermin:', escapeHtml(loadingUntil), { gap: 2, bold: true })}
     ${fieldRow('Ladestelle:', place(order.loadingCompany, order.loadingAddress), { gap: 1 })}
+    ${extraStopsPdfRows(order.extraLoadingStops, 'loading', order.loadingCompany)}
     ${fieldRow('Referenznummer:', lines(order.loadingNumber), { gap: 2 })}
     ${fieldRow('Ladegut:', cargo, { gap: 1 })}
     ${fieldRow('Entladetermin:', escapeHtml(unloadingUntil), { gap: 2, bold: true })}
     ${fieldRow('Entladestelle:', place(order.unloadingCompany, order.unloadingAddress), { gap: 2 })}
+    ${extraStopsPdfRows(order.extraUnloadingStops, 'unloading', order.unloadingCompany)}
     ${fieldRow('Frachtsatz:', price(order.freightRate, ' (inkl. allen Mauten, Nebenspesen u. Unterwegskosten).'), { gap: 2, boldLabel: true })}
     ${fieldRow('Terminzuschlag:', price(order.deadlineSurcharge, ''), { boldLabel: true })}
     ${order.paymentTerms.trim()

@@ -48,7 +48,7 @@ export function NewCompanyModal({
   /** Was im Suchfeld stand — als Vorschlag für den Namen. */
   initialName: string;
   onClose: () => void;
-  onCreated: (company: { name: string; address: string }) => void;
+  onCreated: (company: { name: string; address: string; sendsCreditNote: boolean }) => void;
 }) {
   const styles = useThemedStyles(createStyles);
   const { c, scheme } = useAppTheme();
@@ -85,7 +85,7 @@ export function NewCompanyModal({
   };
 
   const field = (
-    key: keyof NewCompany,
+    key: Exclude<keyof NewCompany, 'sendsCreditNote'>,
     label: string,
     options: { autoCapitalize?: 'none' | 'characters' | 'words'; keyboardType?: 'default' | 'number-pad' } = {}
   ) => (
@@ -144,6 +144,21 @@ export function NewCompanyModal({
                 {field('uidNummer', t('newCompany', 'uid'), { autoCapitalize: 'characters' })}
                 {field('bmdKtoNr', t('newCompany', 'bmd'), { autoCapitalize: 'none' })}
                 <Text style={styles.hint}>{t('newCompany', 'optionalHint')}</Text>
+                <FluidPressable
+                  style={styles.checkboxRow}
+                  onPress={() =>
+                    setForm((prev) => ({ ...prev, sendsCreditNote: !prev.sendsCreditNote }))
+                  }
+                  disabled={isSaving}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: !!form.sendsCreditNote }}
+                >
+                  <MaterialIcons
+                    name={form.sendsCreditNote ? 'check-box' : 'check-box-outline-blank'}
+                    style={styles.checkbox}
+                  />
+                  <Text style={styles.checkboxText}>{t('newCompany', 'sendsCreditNote')}</Text>
+                </FluidPressable>
               </>
             )}
 
@@ -209,6 +224,20 @@ const createStyles = (theme: AppTheme) => {
       ...u.hint,
       marginTop: 0,
       marginBottom: Spacing.sm,
+    },
+    checkboxRow: {
+      ...u.field,
+      justifyContent: 'flex-start',
+      marginBottom: Spacing.sm,
+    },
+    checkbox: {
+      fontSize: 20,
+      color: c.tint,
+    },
+    checkboxText: {
+      ...Typography.body,
+      color: c.text,
+      flexShrink: 1,
     },
     saveButton: {
       ...u.primaryButton,

@@ -13,6 +13,7 @@ import { ExternalAccessPanel } from '@/components/ExternalAccessPanel';
 import { ExternalOrderConfirmation } from '@/components/ExternalOrderConfirmation';
 import { ExternalOrderForm } from '@/components/ExternalOrderForm';
 import { billingCompanyOf } from '@/app/services/invoiceService';
+import { CreditNotePanel } from '@/components/CreditNotePanel';
 import { InvoiceForm } from '@/components/InvoiceForm';
 import { OrderDocuments } from '@/components/OrderDocuments';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
@@ -37,6 +38,9 @@ export default function EditExternalOrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const [order, setOrder] = useState<ExternalOrder | undefined | null>(undefined);
+  // Hochzählen baut das Formular neu auf: Es übernimmt die Werte nur beim
+  // ersten Anzeigen, nach einer Gutschrift muss es den neuen Preis zeigen.
+  const [formVersion, setFormVersion] = useState(0);
   const [isCompleting, setIsCompleting] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
@@ -223,7 +227,25 @@ export default function EditExternalOrderScreen() {
         {/* Wie beim eigenen Auftrag: abgerechnet wird, was gefahren wurde.
             Empfänger ist die Firma, von der der Auftrag kommt — nicht der
             fremde Frachtführer, den bezahlt die Firma. */}
-        {order.status === 'completed' ? (
+        {order.status === 'completed' && order.creditNote ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t('creditNote', 'title')}</Text>
+            <CreditNotePanel
+              orderId={order.id}
+              external
+              price={order.customerPrice}
+              onSaved={() => {
+                getExternalOrderById(order.id)
+                  .then((found) => {
+                    if (!found) return;
+                    setOrder(found);
+                    setFormVersion((v) => v + 1);
+                  })
+                  .catch(() => {});
+              }}
+            />
+          </View>
+        ) : order.status === 'completed' ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>{t('chefInvoice', 'title')}</Text>
             <Text style={styles.hint}>{t('chefExternalOrder', 'invoiceHint')}</Text>
@@ -236,6 +258,7 @@ export default function EditExternalOrderScreen() {
         ) : null}
 
         <ExternalOrderForm
+          key={formVersion}
           initialValues={order}
           submitLabel={t('chefExternalOrder', 'saveButton')}
           onSubmit={handleUpdate}
