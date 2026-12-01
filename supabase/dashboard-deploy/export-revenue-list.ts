@@ -343,13 +343,11 @@ Deno.serve(async (req) => {
     ]),
   );
 
-  // Gutschrift-Aufträge haben keine Rechnung: Dort gilt der Preis am
-  // Auftrag, den die eingetragene Gutschrift setzt.
-  const creditNoteOrders = new Set(
-    orders.filter((order) => order.credit_note === true).map((order) => order.id),
-  );
+  // Ohne Rechnung (noch nicht verrechnet, oder Gutschrift) gilt der Preis
+  // am Auftrag — wie im Wochenumsatz. Die Rechnung geht vor: Dort hat der
+  // Chef den Preis zuletzt bearbeitet.
   for (const row of orderPrices) {
-    if (creditNoteOrders.has(row.order_id) && !prices.has(row.order_id)) {
+    if (!prices.has(row.order_id) || prices.get(row.order_id) === null) {
       prices.set(row.order_id, toNumberOrNull(row.preis));
     }
   }

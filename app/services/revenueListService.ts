@@ -27,9 +27,8 @@ export interface RevenueTrip {
   freightKm: number | null;
   emptyKm: number | null;
   /**
-   * Aus der Rechnung; null, solange keine Rechnung oder kein Preis eingetragen
-   * ist. Bei Gutschrift-Aufträgen gibt es keine Rechnung, dort gilt der Preis
-   * am Auftrag (den die eingetragene Gutschrift setzt).
+   * Aus der Rechnung, sonst der Preis am Auftrag (order_prices) — wie im
+   * Wochenumsatz (export-weekly-revenue). null, wenn beides fehlt.
    */
   price: number | null;
   /** Der Kunde schickt eine Gutschrift statt einer Rechnung. */
@@ -94,9 +93,10 @@ export async function getRevenueTrips(): Promise<RevenueTrip[]> {
     licensePlate: row.license_plate ?? null,
     freightKm: row.freight_km ?? null,
     emptyKm: row.empty_km ?? null,
-    price:
-      prices.get(row.id) ??
-      (row.credit_note === true ? (orderPriceById.get(row.id) ?? null) : null),
+    // Die Rechnung gilt vor dem Auftrag: Dort hat der Chef den Preis zuletzt
+    // bearbeitet. Ohne Rechnung (noch nicht verrechnet, oder Gutschrift) der
+    // Preis am Auftrag.
+    price: prices.get(row.id) ?? orderPriceById.get(row.id) ?? null,
     creditNote: row.credit_note === true,
     direction: row.direction ?? '',
   }));

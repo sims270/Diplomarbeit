@@ -263,7 +263,7 @@ function TripRow({
       <FluidPressable onPress={onOpenOrder} style={styles.priceLine}>
         {trip.price === null ? (
           <Text style={styles.priceMissing}>
-            {t('chefUmsatzliste', trip.creditNote ? 'priceMissingCreditNote' : 'priceMissing')}
+            {t('chefUmsatzliste', 'priceMissing')}
           </Text>
         ) : (
           <Text style={styles.priceValue}>
