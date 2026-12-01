@@ -232,7 +232,26 @@ export async function getOrdersByDriver(driverId: string): Promise<Order[]> {
     .order('loading_date', { ascending: true });
 
   if (error) throw new Error(error.message);
-  return data.map(rowToOrder);
+  return data.map(rowToOrder).sort(compareByDate);
+}
+
+/**
+ * Der Fahrer arbeitet seine Aufträge nach Datum ab, nicht nach Nummer: Der
+ * 1.12. steht vor dem 12.12., auch wenn der eine niedrigere Nummer hat.
+ * Datum ist das Ladedatum, sonst das Entladedatum (wie im Dashboard); am
+ * selben Tag entscheidet die Uhrzeit, dann die Nummer. Ohne Datum ans Ende.
+ */
+function compareByDate(a: Order, b: Order): number {
+  const dateA = a.loadingDate || a.unloadingDate;
+  const dateB = b.loadingDate || b.unloadingDate;
+  if (!dateA !== !dateB) return dateA ? -1 : 1;
+  const timeA = (a.loadingDate ? a.loadingTimeFrom : a.unloadingTimeFrom) || '99';
+  const timeB = (b.loadingDate ? b.loadingTimeFrom : b.unloadingTimeFrom) || '99';
+  return (
+    dateA.localeCompare(dateB) ||
+    timeA.localeCompare(timeB) ||
+    String(a.orderNr).localeCompare(String(b.orderNr), undefined, { numeric: true })
+  );
 }
 
 export async function addOrder(data: OrderFields): Promise<Order> {

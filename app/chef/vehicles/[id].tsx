@@ -9,6 +9,7 @@ import {
   saveVehicleDetails,
   SERVICE_INTERVAL_OPTIONS,
   setVehicleRetired,
+  deleteVehicle,
   renameVehicle,
 } from '@/app/services/licensePlateService';
 import { DateField } from '@/components/DateField';
@@ -72,6 +73,7 @@ export default function EditVehicleScreen() {
   const [isIntervalPickerOpen, setIsIntervalPickerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isRetiring, setIsRetiring] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [isServicing, setIsServicing] = useState(false);
   // '' = kein Pickerl-Datum, so wie DateField einen leeren Wert kennt.
   const [pickerlDueDate, setPickerlDueDate] = useState(params.pickerlDueDate ?? '');
@@ -94,7 +96,7 @@ export default function EditVehicleScreen() {
   // und die Übersicht lädt beim Zurückkommen ohnehin neu.
   const retiredAt = params.retiredAt ?? '';
   const isRetired = !!retiredAt;
-  const busy = isSaving || isRetiring || isServicing || isPickerlSaving;
+  const busy = isSaving || isRetiring || isDeleting || isServicing || isPickerlSaving;
   const label = params.plate ?? '';
 
   const handleSave = async () => {
@@ -195,6 +197,33 @@ export default function EditVehicleScreen() {
       setIsRetiring(false);
     }
   };
+
+  const handleDelete = () =>
+    showConfirm(
+      t('vehicles', 'deleteConfirmTitle'),
+      `"${label}" ${t('vehicles', 'deleteConfirmMessage')}`,
+      async () => {
+        setIsDeleting(true);
+        try {
+          await deleteVehicle(params.id);
+          showAlert(t('common', 'success'), `"${label}" ${t('vehicles', 'alertDeleted')}`);
+          router.back();
+        } catch (error) {
+          const message = error instanceof Error ? error.message : '';
+          showAlert(
+            t('common', 'error'),
+            message && message !== 'VEHICLE_NOT_FOUND' ? message : t('vehicles', 'alertDeleteFailed')
+          );
+        } finally {
+          setIsDeleting(false);
+        }
+      },
+      {
+        confirmText: t('vehicles', 'deleteConfirmConfirm'),
+        cancelText: t('common', 'cancel'),
+        destructive: true,
+      }
+    );
 
   const handleServiceDone = () =>
     showConfirm(
@@ -475,6 +504,18 @@ export default function EditVehicleScreen() {
             <Text style={styles.retireButtonText}>
               {t('vehicles', isRetired ? 'reactivateButton' : 'retireButton')}
             </Text>
+          )}
+        </FluidPressable>
+
+        <FluidPressable
+          style={[styles.retireButton, busy && styles.buttonDisabled]}
+          onPress={handleDelete}
+          disabled={busy}
+        >
+          {isDeleting ? (
+            <ActivityIndicator color={c.tint} />
+          ) : (
+            <Text style={styles.retireButtonText}>{t('vehicles', 'deleteButton')}</Text>
           )}
         </FluidPressable>
       </ScrollView>

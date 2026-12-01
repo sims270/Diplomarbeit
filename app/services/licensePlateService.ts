@@ -230,6 +230,18 @@ export async function setVehicleRetired(id: string, retired: boolean): Promise<v
 }
 
 /**
+ * Löscht einen LKW endgültig (20261201150000_delete_vehicle.sql). Hebt in
+ * einem Zug die Zuteilung an Fahrer auf. Tankeinträge und erledigte
+ * Aufträge behalten das Kennzeichen als Text.
+ */
+export async function deleteVehicle(id: string): Promise<void> {
+  const { error } = await supabase.rpc('delete_vehicle', { p_id: id });
+  if (error) {
+    throw new Error(error.message.includes('VEHICLE_NOT_FOUND') ? 'VEHICLE_NOT_FOUND' : error.message);
+  }
+}
+
+/**
  * Ein LKW so, wie ihn der Chef bei der Fahrerzuteilung lesen soll:
  * "LN-TSH01 — Scania S 650 (2021)". Marke und Baujahr sind optional und
  * fallen weg, solange sie nicht eingetragen sind — das Kennzeichen steht
