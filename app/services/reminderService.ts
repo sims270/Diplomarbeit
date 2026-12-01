@@ -7,6 +7,7 @@ import {
   type Vehicle,
 } from './licensePlateService';
 import { getPermitStatus, getTrailers, trailerDisplayName, type Trailer } from './trailerService';
+import { carDisplayName, getCarPickerlStatus, getCars, type Car } from './carService';
 import { type ExternalAccess, getExpiredAccesses } from './externalDriverAccessService';
 import { getWithdrawnExternalOrders, type WithdrawnExternalOrder } from './externalOrderService';
 
@@ -20,6 +21,7 @@ export type ReminderKind =
   | 'service'
   | 'pickerl'
   | 'trailerPickerl'
+  | 'carPickerl'
   | 'permit'
   | 'expiredAccess';
 
@@ -30,6 +32,7 @@ export const REMINDER_KINDS: ReminderKind[] = [
   'service',
   'pickerl',
   'trailerPickerl',
+  'carPickerl',
   'permit',
   'expiredAccess',
 ];
@@ -67,9 +70,10 @@ export async function getReminders(): Promise<ReminderResult> {
       return [] as T[];
     });
 
-  const [vehicles, trailers, accesses, withdrawn] = await Promise.all([
+  const [vehicles, trailers, cars, accesses, withdrawn] = await Promise.all([
     orEmpty<Vehicle>(getVehicles()),
     orEmpty<Trailer>(getTrailers()),
+    orEmpty<Car>(getCars()),
     orEmpty<ExternalAccess>(getExpiredAccesses()),
     orEmpty<WithdrawnExternalOrder>(getWithdrawnExternalOrders()),
   ]);
@@ -104,6 +108,18 @@ export async function getReminders(): Promise<ReminderResult> {
         key: `pickerl:${vehicle.id}:${pickerl.dueDate}`,
         kind: 'pickerl',
         label: `${vehicle.plate} (${isoToGerman(pickerl.dueDate)})`,
+      });
+    }
+  }
+
+  // PKW: nur das Pickerl (app/services/carService.ts).
+  for (const car of cars) {
+    const pickerl = getCarPickerlStatus(car.pickerlDueDate);
+    if (pickerl?.isDue) {
+      reminders.push({
+        key: `carPickerl:${car.id}:${pickerl.dueDate}`,
+        kind: 'carPickerl',
+        label: `${carDisplayName(car, cars)} (${isoToGerman(pickerl.dueDate)})`,
       });
     }
   }

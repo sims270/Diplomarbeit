@@ -213,6 +213,18 @@ export default function ChefProfileScreen() {
             </View>
 
             <View style={styles.settingsSection}>
+              <Text style={styles.sectionTitle}>{t('chefProfile', 'carsCardTitle')}</Text>
+              <Text style={styles.sectionDescription}>{t('chefProfile', 'carsCardDesc')}</Text>
+
+              <FluidPressable
+                style={styles.createButton}
+                onPress={() => router.push('/chef/cars')}
+              >
+                <Text style={styles.createButtonText}>{t('chefProfile', 'carsCardButton')}</Text>
+              </FluidPressable>
+            </View>
+
+            <View style={styles.settingsSection}>
               <Text style={styles.sectionTitle}>{t('chefProfile', 'accountSection')}</Text>
               <Text style={styles.sectionDescription}>{t('chefProfile', 'accountCardDesc')}</Text>
 

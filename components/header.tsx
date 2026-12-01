@@ -107,6 +107,11 @@ export function Header({ title, subtitle, code }: HeaderProps) {
             label: t('chefProfile', 'trailersCardButton'),
             onPress: () => router.push('/chef/trailers'),
           },
+          {
+            icon: 'directions-car' as IconName,
+            label: t('chefProfile', 'carsCardButton'),
+            onPress: () => router.push('/chef/cars'),
+          },
         ]
       : []),
     {

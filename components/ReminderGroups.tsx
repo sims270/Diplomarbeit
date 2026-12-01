@@ -43,7 +43,7 @@ export function ReminderGroups({ reminders, variant, newKeys, onChanged }: Remin
       icon?: ComponentProps<typeof MaterialIcons>['name'];
       one: string;
       many: string;
-      route: '/chef/vehicles' | '/chef/trailers' | '/chef/external-order';
+      route: '/chef/vehicles' | '/chef/trailers' | '/chef/cars' | '/chef/external-order';
     }
   > = {
     withdrawnOrder: {
@@ -71,6 +71,12 @@ export function ReminderGroups({ reminders, variant, newKeys, onChanged }: Remin
       one: t('trailers', 'pickerlBannerOne'),
       many: t('trailers', 'pickerlBannerMany'),
       route: '/chef/trailers',
+    },
+    carPickerl: {
+      title: t('cars', 'pickerlBannerTitle'),
+      one: t('cars', 'pickerlBannerOne'),
+      many: t('cars', 'pickerlBannerMany'),
+      route: '/chef/cars',
     },
     permit: {
       title: t('trailers', 'permitBannerTitle'),

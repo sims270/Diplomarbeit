@@ -147,7 +147,9 @@ export function getPickerlStatus(
 }
 
 /**
- * Das Fälligkeitsdatum nach einer erledigten Begutachtung: ein Jahr später.
+ * Das Fälligkeitsdatum nach einer erledigten Begutachtung: `years` Jahre
+ * später — beim LKW und Auflieger immer eines, beim PKW je nach Fahrzeug
+ * (carService.ts).
  *
  * Gerechnet vom bisherigen Fälligkeitsdatum, nicht von heute: Nach §57a
  * bleibt der gelochte Monat gleich, wenn das Pickerl innerhalb der
@@ -156,10 +158,11 @@ export function getPickerlStatus(
  */
 export function nextPickerlDueDate(
   dueDate: string,
-  today: string = dateToIso(new Date())
+  today: string = dateToIso(new Date()),
+  years: number = 1
 ): string {
   const toleranceEnd = addMonthsIso(dueDate, 4);
-  return addMonthsIso(today > toleranceEnd ? today : dueDate, 12);
+  return addMonthsIso(today > toleranceEnd ? today : dueDate, 12 * years);
 }
 
 /**
