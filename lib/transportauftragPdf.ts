@@ -95,7 +95,8 @@ export const PAYMENT_TERMS_OPTIONS = [
 // Feste Geschäftsbedingungen — Seite 2. Wortlaut vom Firmenpapier; ändern
 // darf ihn nur die Firma selbst (zuletzt am 19.11.2026: neuer Satz zum
 // fehlenden Ladungssicherungsmaterial, die Bearbeitungsgebühr von 20 € steht
-// nur noch dort statt bei den EUR-Paletten). Nie Auftragsdaten hineinschreiben.
+// nur noch dort statt bei den EUR-Paletten; am 02.12.2026: Belege in der App
+// hochladen statt mailen). Nie Auftragsdaten hineinschreiben.
 // Zwischen "€" und Betrag steht ein geschütztes Leerzeichen (U+00A0), damit
 // der Blocksatz das Eurozeichen nicht ans Zeilenende vom Betrag trennt.
 const PAGE_2_TERMS = nl2p(`
@@ -103,7 +104,7 @@ Lademitteltausch gilt als vereinbart. Weiters sind alle Lademitteltätigkeiten v
 
 Im Falle einer nachträglichen Stornierung oder Nichtübernahme Ihrerseits sind Sie zur Beschaffung eines Ersatzfahrzeuges verpflichtet bzw. tragen den etwaigen Mehraufwand, der uns bei der Beschaffung eines Ersatzfahrzeuges entsteht.
 
-Die bestätigten CMR-Frachtbriefe, Liefer- und Lademittelscheine sind innerhalb von 5 Werktagen nach Entladung an uns zu mailen (E-Mail: info@transportehochreiter.at). Sollten die Ablieferbelege nicht rechtzeitig übermittelt werden, erfolgt eine Kürzung der Fracht um € 50,00.
+Die bestätigten CMR-Frachtbriefe, Liefer- und Lademittelscheine sind innerhalb von 5 Werktagen nach Entladung in der App TRANSLOG PRO beim jeweiligen Auftrag hochzuladen. Eine Übermittlung per E-Mail ist nicht vorgesehen. Sollten die Ablieferbelege nicht rechtzeitig hochgeladen werden, erfolgt eine Kürzung der Fracht um € 50,00.
 
 Die Frachtrechnung wird nur mit best. CMR-Frachtbriefen, Liefer- und Lademittelscheinen anerkannt.
 `);
