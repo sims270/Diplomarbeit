@@ -51,6 +51,10 @@ Fuhrunternehmen — Aufträge, Fahrer, Fuhrpark, Tankliste, Rechnungen, plus
   Datei mit inline eingefügten `_shared`-Helfern** zum Einfügen im Dashboard-Editor.
   Wird aus der Repo-Fassung abgeleitet: bei Änderungen an einer Function **beide**
   Fassungen aktualisieren.
+- Passwörter der Fremdfahrer stehen verschlüsselt in `external_driver_passwords`
+  (kein Client-Zugriff, `_shared/password-crypto.ts`). Schlüssel: Secret
+  `EXTERNAL_PASSWORD_KEY` der Edge Functions, je Projekt ein eigener. Passwörter der
+  eigenen Fahrer werden nirgends gespeichert.
 - Migrationen und Functions werden von Hand im Supabase-Dashboard eingespielt.
 - `.github/workflows/`: Keep-Alive-Ping alle 3 Tage, damit das Free-Tier-Projekt
   nicht pausiert (bisher nur das Echtprojekt).

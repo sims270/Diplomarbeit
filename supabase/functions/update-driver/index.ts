@@ -112,19 +112,6 @@ Deno.serve(async (req) => {
     }
   }
 
-  // Gespeichertes Passwort nachziehen (20261130100000_store_driver_password.sql).
-  // Scheitert das, den alten Eintrag löschen: Ein veraltetes Passwort
-  // anzuzeigen wäre schlimmer als gar keines.
-  if (updates.password) {
-    const { error: passwordError } = await adminClient
-      .from("driver_passwords")
-      .upsert({ user_id: userId, password: updates.password, updated_at: new Date().toISOString() });
-    if (passwordError) {
-      console.error("[update-driver] store password", passwordError);
-      await adminClient.from("driver_passwords").delete().eq("user_id", userId);
-    }
-  }
-
   // In public.profiles statt im user_metadata: Das könnte der Fahrer selbst
   // ändern.
   if (plate !== undefined) {

@@ -6,7 +6,7 @@
 // nicht direkt bearbeiten. Aenderungen gehoeren in die Repo-Fassung; diese
 // Datei wird daraus neu gebaut.
 //
-// Unterschied: die Helfer aus _shared/cors.ts, _shared/email.ts, _shared/password.ts, _shared/verify-boss.ts stehen hier inline. Der
+// Unterschied: die Helfer aus _shared/cors.ts, _shared/email.ts, _shared/password.ts, _shared/password-crypto.ts, _shared/verify-boss.ts stehen hier inline. Der
 // Dashboard-Editor legt die eingefuegte Datei allein unter
 // /tmp/.../source/index.ts ab, relative Imports laufen dort ins Leere.
 //
@@ -23,10 +23,11 @@
 // Fremdaufträge der Zugang sieht, weist die App danach getrennt zu
 // (external_orders.assigned_external_user_id).
 //
-// Das Passwort wird in external_driver_accounts.password gespeichert, damit
-// der Chef es beim Teilen eines Auftrags wieder mitschicken kann. Es
-// verschwindet mit dem Zugang — beim Löschen durch den Chef oder
-// automatisch nach Ablauf (20261119180000_store_external_driver_password.sql).
+// Das Passwort wird verschlüsselt in external_driver_passwords gespeichert
+// (20261202110000_encrypt_external_driver_passwords.sql), damit der Chef es
+// beim Teilen eines Auftrags wieder mitschicken kann. Es verschwindet mit dem
+// Zugang — beim Löschen durch den Chef oder automatisch nach Ablauf. Braucht
+// das Secret EXTERNAL_PASSWORD_KEY.
 // Ein neues Passwort vergibt reset-external-driver-password.
 //
 // Deploy: supabase functions deploy create-external-driver
@@ -106,6 +107,80 @@ function randomPassword(): string {
     }
   }
   return password;
+}
+
+// ----------------------------------------------------- _shared/password-crypto
+// Verschlüsselt die Passwörter der fremden Fahrer für
+// public.external_driver_passwords (AES-256-GCM). Ein Hash ginge nicht: Der
+// Chef muss das Passwort beim Teilen eines Auftrags wieder mitschicken.
+//
+// Der Schlüssel steht nur im Secret EXTERNAL_PASSWORD_KEY der Edge Functions
+// (32 Zufallsbytes, Base64), nie in der Datenbank. Wer nur die Tabelle oder
+// ein Backup hat, kann damit nichts anfangen. Geht er verloren, bekommt jeder
+// Zugang einmal ein neues Passwort; die Anmeldung ist davon nicht betroffen.
+
+const CIPHER_VERSION = "v1";
+const IV_LENGTH = 12;
+
+function toBase64(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes));
+}
+
+function fromBase64(text: string) {
+  return Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+}
+
+// Wirft, wenn das Secret fehlt oder falsch ist. Vor dem Anlegen oder Ändern
+// eines Kontos aufrufen, damit nichts halb Fertiges entsteht.
+async function loadPasswordKey(): Promise<CryptoKey> {
+  const secret = Deno.env.get("EXTERNAL_PASSWORD_KEY")?.trim();
+  if (!secret) {
+    throw new Error("Secret EXTERNAL_PASSWORD_KEY fehlt");
+  }
+  const raw = fromBase64(secret);
+  if (raw.length !== 32) {
+    throw new Error("EXTERNAL_PASSWORD_KEY muss 32 Bytes in Base64 sein");
+  }
+  return await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+// Die userId geht als Zusatzdaten ein: Ein Eintrag lässt sich nur für das
+// Konto entschlüsseln, für das er geschrieben wurde.
+async function encryptPassword(
+  key: CryptoKey,
+  userId: string,
+  password: string
+): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(IV_LENGTH));
+  const encoder = new TextEncoder();
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: encoder.encode(userId) },
+    key,
+    encoder.encode(password)
+  );
+  return [CIPHER_VERSION, toBase64(iv), toBase64(new Uint8Array(encrypted))].join(":");
+}
+
+// Wirft bei falschem Schlüssel, falschem Konto oder verändertem Text.
+async function decryptPassword(
+  key: CryptoKey,
+  userId: string,
+  ciphertext: string
+): Promise<string> {
+  const [version, iv, encrypted] = ciphertext.split(":");
+  if (version !== CIPHER_VERSION || !iv || !encrypted) {
+    throw new Error("Unbekanntes Format");
+  }
+  const decrypted = await crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: fromBase64(iv),
+      additionalData: new TextEncoder().encode(userId),
+    },
+    key,
+    fromBase64(encrypted)
+  );
+  return new TextDecoder().decode(decrypted);
 }
 
 // --------------------------------------------------------- _shared/verify-boss
@@ -288,6 +363,14 @@ Deno.serve(async (req) => {
 
   const password = randomPassword();
 
+  // Vor dem Anlegen: Fehlt das Secret, soll gar kein Konto entstehen.
+  let key: CryptoKey;
+  try {
+    key = await loadPasswordKey();
+  } catch (keyError) {
+    return internalError("create-external-driver", keyError);
+  }
+
   let created: { userId: string; username: string };
   try {
     created = username
@@ -300,10 +383,10 @@ Deno.serve(async (req) => {
     return internalError("create-external-driver", createError);
   }
 
-  // Rolle und Zugang. Scheitert einer der beiden Schritte, das Konto wieder
+  // Rolle, Zugang und Passwort. Scheitert einer der Schritte, das Konto wieder
   // entfernen — ein Konto ohne Rolle käme ohnehin nirgends hinein, stünde
-  // aber als Leiche in der Benutzerliste. profiles und
-  // external_driver_accounts verschwinden dabei per Cascade mit.
+  // aber als Leiche in der Benutzerliste. Die Zeilen in den Tabellen
+  // verschwinden dabei per Cascade mit.
   const { error: profileError } = await adminClient
     .from("profiles")
     .insert({ id: created.userId, role: "external_driver" });
@@ -315,13 +398,19 @@ Deno.serve(async (req) => {
         username: created.username,
         label,
         expires_on: expiresOn,
-        password,
         created_by: caller.id,
       });
 
-  if (profileError || accountError) {
+  const { error: passwordError } = accountError
+    ? { error: accountError }
+    : await adminClient.from("external_driver_passwords").insert({
+        user_id: created.userId,
+        ciphertext: await encryptPassword(key, created.userId, password),
+      });
+
+  if (passwordError) {
     await adminClient.auth.admin.deleteUser(created.userId);
-    return internalError("create-external-driver", profileError ?? accountError);
+    return internalError("create-external-driver", passwordError);
   }
 
   return json({

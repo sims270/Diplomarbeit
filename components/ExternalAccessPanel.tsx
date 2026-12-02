@@ -6,7 +6,9 @@ import {
   extendAccess,
   type ExternalAccess,
   getAccesses,
+  getAccessPassword,
   getAssignedAccessId,
+  PASSWORD_UNREADABLE,
   resetAccessPassword,
   suggestExpiresOn,
   suggestUsername,
@@ -98,7 +100,10 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
     } catch (error) {
       const message =
         error instanceof Error ? error.message : t('externalAccess', 'actionFailed');
-      showAlert(t('common', 'error'), message);
+      showAlert(
+        t('common', 'error'),
+        message === PASSWORD_UNREADABLE ? t('externalAccess', 'passwordUnreadable') : message
+      );
     } finally {
       setIsBusy(false);
       await load();
@@ -211,25 +216,35 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
    * einmal ein neues; dann geht zusätzlich der Dialog mit den Daten auf,
    * falls Outlook nicht aufgeht.
    */
-  const handleShareOrder = (access: ExternalAccess) => {
-    const storedPassword = access.password;
-    if (storedPassword) {
-      run(async () => {
-        const saved = await exportTransportauftragPdf(order);
-        await sendOrderEmail(
-          { username: access.username, password: storedPassword, expiresOn: access.expiresOn },
-          saved
-        );
-      });
-      return;
-    }
+  const handleShareOrder = async (access: ExternalAccess) => {
+    let saved: SavedPdf | null = null;
+    let isPasswordMissing = false;
+
+    await run(async () => {
+      // Gleichzeitig mit der PDF laden, damit Outlook nicht später aufgeht.
+      // Der leere catch verhindert nur die Meldung "unhandled rejection",
+      // falls die PDF vorher scheitert; den Fehler meldet das await unten.
+      const passwordRequest = getAccessPassword(access.userId);
+      passwordRequest.catch(() => {});
+
+      saved = await exportTransportauftragPdf(order);
+      const password = await passwordRequest;
+      if (!password) {
+        isPasswordMissing = true;
+        return;
+      }
+      await sendOrderEmail(
+        { username: access.username, password, expiresOn: access.expiresOn },
+        saved
+      );
+    });
+    if (!isPasswordMissing) return;
 
     showConfirm(
       t('externalAccess', 'shareOrderConfirmTitle'),
       t('externalAccess', 'shareOrderConfirmMessage').replace('{username}', access.username),
       () =>
         run(async () => {
-          const saved = await exportTransportauftragPdf(order);
           const password = await resetAccessPassword(access.userId);
           const creds = { username: access.username, password, expiresOn: access.expiresOn };
           setCredentials(creds);

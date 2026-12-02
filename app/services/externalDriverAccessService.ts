@@ -26,12 +26,6 @@ export interface ExternalAccess {
   /** Wie viele Fremdaufträge diesem Zugang zugewiesen sind */
   orderCount: number;
   isActive: boolean;
-  /**
-   * Gespeichertes Passwort (20261119180000_store_external_driver_password.sql).
-   * null bei Zugängen aus der Zeit, als es nicht gespeichert wurde — bis der
-   * Chef einmal ein neues erstellt.
-   */
-  password: string | null;
 }
 
 export interface ExternalAccessCredentials {
@@ -180,7 +174,7 @@ export async function getAccesses(): Promise<ExternalAccess[]> {
   const [accounts, assignments] = await Promise.all([
     supabase
       .from('external_driver_accounts')
-      .select('user_id, username, label, expires_on, created_at, password')
+      .select('user_id, username, label, expires_on, created_at')
       .order('label'),
     supabase
       .from('external_orders')
@@ -205,7 +199,6 @@ export async function getAccesses(): Promise<ExternalAccess[]> {
     createdAt: row.created_at,
     orderCount: counts.get(row.user_id) ?? 0,
     isActive: isActiveOn(row.expires_on),
-    password: row.password ?? null,
   }));
 }
 
@@ -213,9 +206,26 @@ export async function getExpiredAccesses(): Promise<ExternalAccess[]> {
   return (await getAccesses()).filter((access) => !access.isActive);
 }
 
+/** Fehlerkennung aus get-external-driver-password: Schlüssel passt nicht. */
+export const PASSWORD_UNREADABLE = 'EXTERNAL_PASSWORD_UNREADABLE';
+
+/**
+ * Das gespeicherte Passwort eines Zugangs, zum Teilen eines Auftrags. In der
+ * Datenbank steht es verschlüsselt und ist für keinen Client lesbar; nur die
+ * Edge Function entschlüsselt es
+ * (20261202110000_encrypt_external_driver_passwords.sql). null, wenn keines
+ * gespeichert ist — bis der Chef einmal ein neues erstellt.
+ */
+export async function getAccessPassword(userId: string): Promise<string | null> {
+  const data = await invokeFunction<{ password: string | null }>('get-external-driver-password', {
+    userId,
+  });
+  return data.password;
+}
+
 /**
  * Vergibt ein neues Zufallspasswort und gibt es zurück. Die Edge Function
- * speichert es auch am Zugang; das alte gilt ab sofort nicht mehr.
+ * speichert es auch verschlüsselt am Zugang; das alte gilt ab sofort nicht mehr.
  */
 export async function resetAccessPassword(userId: string): Promise<string> {
   const data = await invokeFunction<{ password: string }>('reset-external-driver-password', {

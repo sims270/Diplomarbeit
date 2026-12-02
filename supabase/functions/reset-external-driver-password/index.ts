@@ -1,17 +1,19 @@
 // Supabase Edge Function: reset-external-driver-password
 //
 // Lets an authenticated "boss" account give a subcontractor driver's
-// account ("fremder Fahrer") a new random password. Das Passwort wird in
-// external_driver_accounts.password gespeichert, damit der Chef es beim
-// Teilen eines Auftrags wieder mitschicken kann; es verschwindet mit dem
-// Zugang (20261119180000_store_external_driver_password.sql). Das alte
-// Passwort gilt ab sofort nicht mehr.
+// account ("fremder Fahrer") a new random password. Das Passwort wird
+// verschlüsselt in external_driver_passwords gespeichert
+// (20261202110000_encrypt_external_driver_passwords.sql), damit der Chef es
+// beim Teilen eines Auftrags wieder mitschicken kann; es verschwindet mit dem
+// Zugang. Das alte Passwort gilt ab sofort nicht mehr. Braucht das Secret
+// EXTERNAL_PASSWORD_KEY.
 //
 // Deploy: supabase functions deploy reset-external-driver-password
 
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { internalError } from "../_shared/errors.ts";
 import { randomPassword } from "../_shared/password.ts";
+import { encryptPassword, loadPasswordKey } from "../_shared/password-crypto.ts";
 import { getRole, verifyBoss } from "../_shared/verify-boss.ts";
 
 Deno.serve(async (req) => {
@@ -53,6 +55,14 @@ Deno.serve(async (req) => {
 
   const password = randomPassword();
 
+  // Vor dem Ändern verschlüsseln: Fehlt das Secret, bleibt das alte Passwort.
+  let ciphertext: string;
+  try {
+    ciphertext = await encryptPassword(await loadPasswordKey(), userId, password);
+  } catch (encryptError) {
+    return internalError("reset-external-driver-password", encryptError);
+  }
+
   const { error: updateError } = await adminClient.auth.admin.updateUserById(userId, {
     password,
   });
@@ -63,10 +73,11 @@ Deno.serve(async (req) => {
   // Erst nach dem erfolgreichen Setzen speichern, sonst stünde ein
   // Passwort in der Tabelle, mit dem die Anmeldung scheitert.
   const { error: storeError } = await adminClient
-    .from("external_driver_accounts")
-    .update({ password })
-    .eq("user_id", userId);
+    .from("external_driver_passwords")
+    .upsert({ user_id: userId, ciphertext, updated_at: new Date().toISOString() });
   if (storeError) {
+    // Lieber keines als ein veraltetes, mit dem die Anmeldung scheitert.
+    await adminClient.from("external_driver_passwords").delete().eq("user_id", userId);
     return internalError("reset-external-driver-password", storeError);
   }
 

@@ -95,15 +95,5 @@ Deno.serve(async (req) => {
     return internalError("create-driver", profileError);
   }
 
-  // Damit der Chef das Passwort später nachschauen kann
-  // (20261130100000_store_driver_password.sql). Scheitert das, funktioniert
-  // das Konto trotzdem, der Chef sieht das Passwort nur nicht.
-  const { error: passwordError } = await adminClient
-    .from("driver_passwords")
-    .upsert({ user_id: data.user.id, password, updated_at: new Date().toISOString() });
-  if (passwordError) {
-    console.error("[create-driver] store password", passwordError);
-  }
-
   return json({ success: true, userId: data.user.id });
 });

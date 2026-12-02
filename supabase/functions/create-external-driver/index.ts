@@ -7,10 +7,11 @@
 // Fremdaufträge der Zugang sieht, weist die App danach getrennt zu
 // (external_orders.assigned_external_user_id).
 //
-// Das Passwort wird in external_driver_accounts.password gespeichert, damit
-// der Chef es beim Teilen eines Auftrags wieder mitschicken kann. Es
-// verschwindet mit dem Zugang — beim Löschen durch den Chef oder
-// automatisch nach Ablauf (20261119180000_store_external_driver_password.sql).
+// Das Passwort wird verschlüsselt in external_driver_passwords gespeichert
+// (20261202110000_encrypt_external_driver_passwords.sql), damit der Chef es
+// beim Teilen eines Auftrags wieder mitschicken kann. Es verschwindet mit dem
+// Zugang — beim Löschen durch den Chef oder automatisch nach Ablauf. Braucht
+// das Secret EXTERNAL_PASSWORD_KEY.
 // Ein neues Passwort vergibt reset-external-driver-password.
 //
 // Deploy: supabase functions deploy create-external-driver
@@ -20,6 +21,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 import { internalError } from "../_shared/errors.ts";
 import { isValidUsername, usernameToEmail } from "../_shared/email.ts";
 import { randomPassword } from "../_shared/password.ts";
+import { encryptPassword, loadPasswordKey } from "../_shared/password-crypto.ts";
 import { verifyBoss } from "../_shared/verify-boss.ts";
 
 function randomSuffix(): string {
@@ -132,6 +134,14 @@ Deno.serve(async (req) => {
 
   const password = randomPassword();
 
+  // Vor dem Anlegen: Fehlt das Secret, soll gar kein Konto entstehen.
+  let key: CryptoKey;
+  try {
+    key = await loadPasswordKey();
+  } catch (keyError) {
+    return internalError("create-external-driver", keyError);
+  }
+
   let created: { userId: string; username: string };
   try {
     created = username
@@ -144,10 +154,10 @@ Deno.serve(async (req) => {
     return internalError("create-external-driver", createError);
   }
 
-  // Rolle und Zugang. Scheitert einer der beiden Schritte, das Konto wieder
+  // Rolle, Zugang und Passwort. Scheitert einer der Schritte, das Konto wieder
   // entfernen — ein Konto ohne Rolle käme ohnehin nirgends hinein, stünde
-  // aber als Leiche in der Benutzerliste. profiles und
-  // external_driver_accounts verschwinden dabei per Cascade mit.
+  // aber als Leiche in der Benutzerliste. Die Zeilen in den Tabellen
+  // verschwinden dabei per Cascade mit.
   const { error: profileError } = await adminClient
     .from("profiles")
     .insert({ id: created.userId, role: "external_driver" });
@@ -159,13 +169,19 @@ Deno.serve(async (req) => {
         username: created.username,
         label,
         expires_on: expiresOn,
-        password,
         created_by: caller.id,
       });
 
-  if (profileError || accountError) {
+  const { error: passwordError } = accountError
+    ? { error: accountError }
+    : await adminClient.from("external_driver_passwords").insert({
+        user_id: created.userId,
+        ciphertext: await encryptPassword(key, created.userId, password),
+      });
+
+  if (passwordError) {
     await adminClient.auth.admin.deleteUser(created.userId);
-    return internalError("create-external-driver", profileError ?? accountError);
+    return internalError("create-external-driver", passwordError);
   }
 
   return json({

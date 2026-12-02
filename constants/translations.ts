@@ -801,8 +801,6 @@ export const translations = {
       vehiclePlaceholder: 'LKW auswählen',
       vehicleNone: 'Kein LKW',
       noVehiclesYet: 'Noch keine LKW eingetragen. Lege sie zuerst in der LKW-Verwaltung an.',
-      currentPasswordLabel: 'Aktuelles Passwort',
-      currentPasswordUnknown: 'Nicht gespeichert. Vergib unten ein neues Passwort, dann ist es hier sichtbar.',
       newPasswordLabel: 'Neues Passwort',
       newPasswordPlaceholder: 'Leer lassen für keine Änderung',
       saveButton: 'Speichern',
@@ -1062,6 +1060,8 @@ export const translations = {
       shareMessage:
         'Zugang zur TRANSLOG PRO App\nBenutzername: {username}\nPasswort: {password}\nGültig bis: {expiresOn}',
       resetPasswordButton: 'Neues Passwort',
+      passwordUnreadable:
+        'Das gespeicherte Passwort lässt sich nicht entschlüsseln. Mit „Neues Passwort“ ein neues erstellen und den Auftrag dann noch einmal teilen.',
       resetPasswordConfirmTitle: 'Neues Passwort erstellen?',
       resetPasswordConfirmMessage:
         'Für den Zugang „{label}“ ({username}) wird ein neues Passwort erstellt. Das bisherige Passwort gilt ab sofort nicht mehr.',
@@ -2081,8 +2081,6 @@ export const translations = {
       vehiclePlaceholder: 'Select a truck',
       vehicleNone: 'No truck',
       noVehiclesYet: 'No trucks yet. Add them in the truck management first.',
-      currentPasswordLabel: 'Current Password',
-      currentPasswordUnknown: 'Not stored. Set a new password below and it will be shown here.',
       newPasswordLabel: 'New Password',
       newPasswordPlaceholder: 'Leave blank to keep unchanged',
       saveButton: 'Save',
@@ -2342,6 +2340,8 @@ export const translations = {
       shareMessage:
         'Access to the TRANSLOG PRO app\nUsername: {username}\nPassword: {password}\nValid until: {expiresOn}',
       resetPasswordButton: 'New password',
+      passwordUnreadable:
+        'The stored password cannot be decrypted. Create a new one with "New password", then share the order again.',
       resetPasswordConfirmTitle: 'Create a new password?',
       resetPasswordConfirmMessage:
         'A new password will be created for the access "{label}" ({username}). The previous password stops working immediately.',

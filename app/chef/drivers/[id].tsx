@@ -1,5 +1,4 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { getDriverPassword } from '@/app/services/driverService';
 import {
   formatVehicle,
   getActiveVehicles,
@@ -44,8 +43,6 @@ export default function EditDriverScreen() {
   const [username, setUsername] = useState(params.username ?? '');
   const [licensePlate, setLicensePlate] = useState(params.licensePlate ?? '');
   const [newPassword, setNewPassword] = useState('');
-  // undefined = lädt noch, null = nicht gespeichert
-  const [currentPassword, setCurrentPassword] = useState<string | null | undefined>(undefined);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [isPlatePickerOpen, setIsPlatePickerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -58,13 +55,6 @@ export default function EditDriverScreen() {
       .then(setVehicles)
       .catch(() => setVehicles([]));
   }, []);
-
-  useEffect(() => {
-    // Nur Anzeige: Scheitert das Laden, gilt es als "nicht gespeichert".
-    getDriverPassword(driverId)
-      .then(setCurrentPassword)
-      .catch(() => setCurrentPassword(null));
-  }, [driverId]);
 
   const selectedVehicle = vehicles.find((vehicle) => vehicle.plate === licensePlate);
 
@@ -192,21 +182,6 @@ export default function EditDriverScreen() {
             </Text>
             <Text style={styles.comboChevron}>▾</Text>
           </FluidPressable>
-
-          <Text style={styles.label}>{t('editDriver', 'currentPasswordLabel')}</Text>
-          {currentPassword === undefined ? (
-            <ActivityIndicator style={styles.passwordLoading} color={c.tint} />
-          ) : currentPassword === null ? (
-            <Text style={styles.passwordUnknown}>{t('editDriver', 'currentPasswordUnknown')}</Text>
-          ) : (
-            <PasswordInput
-              keyboardAppearance={scheme}
-              style={styles.input}
-              value={currentPassword}
-              readOnly
-              autoCapitalize="none"
-            />
-          )}
 
           <Text style={styles.label}>{t('editDriver', 'newPasswordLabel')}</Text>
           <PasswordInput
@@ -363,15 +338,6 @@ const createStyles = (theme: AppTheme) => {
       ...Typography.title3,
       marginBottom: Spacing.md,
       color: c.text,
-    },
-    passwordLoading: {
-      alignSelf: 'flex-start',
-      marginBottom: Spacing.sm,
-    },
-    passwordUnknown: {
-      ...Typography.footnote,
-      color: c.textSecondary,
-      marginBottom: Spacing.sm,
     },
     label: {
       ...Typography.caption1,
