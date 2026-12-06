@@ -25,6 +25,7 @@ import {
   exportTankEntries,
   TANKLISTE_FILE_KEY,
 } from '../../services/tankEntryService';
+import { exportTravelCosts, REISEKOSTEN_FILE_KEY } from '../../services/travelCostService';
 import {
   exportExternalProfitList,
   exportRevenueList,
@@ -95,7 +96,12 @@ export default function ChefTankTabScreen() {
   const [isExportingProfit, setIsExportingProfit] = useState(false);
   const [profitFileName, setProfitFileName] = useState<string | null>(null);
 
+  // Und für die Reisekosten.
+  const [isExportingTravel, setIsExportingTravel] = useState(false);
+  const [travelFileName, setTravelFileName] = useState<string | null>(null);
+
   useEffect(() => {
+    getRememberedFileName(REISEKOSTEN_FILE_KEY).then(setTravelFileName);
     getRememberedFileName(GEWINNLISTE_FILE_KEY).then(setProfitFileName);
     getRememberedFileName(UMSATZLISTE_2_FILE_KEY).then(setWeeklyFileName);
     getRememberedFileName(TANKLISTE_FILE_KEY).then(setExportFileName);
@@ -205,6 +211,29 @@ export default function ChefTankTabScreen() {
     }
   };
 
+  const handleExportReisekosten = async (chooseNewFile = false) => {
+    setIsExportingTravel(true);
+    try {
+      const result = await exportTravelCosts({ chooseNewFile });
+      if (result.savedTo === 'file') {
+        setTravelFileName(result.fileName);
+        showAlert(
+          t('common', 'success'),
+          `${t('chefDashboard', 'exportReisekostenSavedTo')} "${result.fileName}"`
+        );
+      }
+    } catch (error) {
+      if (error instanceof SaveCancelledError) return;
+
+      showAlert(
+        t('common', 'error'),
+        error instanceof Error ? error.message : t('chefDashboard', 'exportTanklisteError')
+      );
+    } finally {
+      setIsExportingTravel(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
@@ -286,6 +315,16 @@ export default function ChefTankTabScreen() {
                 isExporting={isExportingProfit}
                 fileName={profitFileName}
                 onExport={handleExportGewinnliste}
+              />
+              <ExportTile
+                icon="euro"
+                title={t('chefDashboard', 'exportReisekostenName')}
+                description={t('chefDashboard', 'exportReisekostenDescription')}
+                isExporting={isExportingTravel}
+                fileName={travelFileName}
+                onExport={handleExportReisekosten}
+                openLabel={t('chefDashboard', 'exportReisekostenOpen')}
+                onOpen={() => router.push('/chef/travel-costs')}
               />
             </View>
           </View>
@@ -398,6 +437,8 @@ function ExportTile({
   isExporting,
   fileName,
   onExport,
+  openLabel,
+  onOpen,
 }: {
   icon: ComponentProps<typeof MaterialIcons>['name'];
   title: string;
@@ -405,6 +446,9 @@ function ExportTile({
   isExporting: boolean;
   fileName: string | null;
   onExport: (chooseNewFile?: boolean) => void;
+  /** Optional ein zweiter Knopf, etwa zum Prüfen der Werte vor dem Export. */
+  openLabel?: string;
+  onOpen?: () => void;
 }) {
   const styles = useThemedStyles(createStyles);
   const { c } = useAppTheme();
@@ -436,6 +480,13 @@ function ExportTile({
           </>
         )}
       </FluidPressable>
+
+      {onOpen && openLabel ? (
+        <FluidPressable style={styles.exportOpenButton} onPress={onOpen}>
+          <MaterialIcons name="edit" size={18} color={c.tint} />
+          <Text style={styles.exportOpenButtonText}>{openLabel}</Text>
+        </FluidPressable>
+      ) : null}
 
       {/* Nur wo der Browser direkt in eine Datei schreiben kann (Edge,
           Chrome am Computer). Sonst gibt es nichts zu wählen, der Export
@@ -570,6 +621,15 @@ const createStyles = (theme: AppTheme) => {
       color: c.onTint,
     },
     exportButtonDisabled: u.disabled,
+    exportOpenButton: {
+      ...u.tintedButton,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: Spacing.xs,
+      marginTop: -Spacing.xs,
+    },
+    exportOpenButtonText: u.tintedButtonText,
     exportFileRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',

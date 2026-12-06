@@ -65,6 +65,15 @@ export default function TabLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="reisekosten"
+        options={{
+          title: "Reisekosten",
+          tabBarIcon: ({ color }) => (
+            <IconSymbol size={28} name="eurosign.circle.fill" color={color} />
+          ),
+        }}
+      />
       {/* Ohne eigenen Eintrag legt expo-router den Tab mit Standard-Icon an. */}
       <Tabs.Screen
         name="profile"

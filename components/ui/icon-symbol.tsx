@@ -19,6 +19,7 @@ const MAPPING = {
   'chevron.left.forwardslash.chevron.right': 'code',
   'chevron.right': 'chevron-right',
   'fuelpump.fill': 'local-gas-station',
+  'eurosign.circle.fill': 'euro',
   'person.fill': 'person',
   'square.grid.2x2': 'grid-view',
 } as IconMapping;

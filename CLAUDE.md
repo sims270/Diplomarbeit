@@ -55,6 +55,9 @@ Fuhrunternehmen — Aufträge, Fahrer, Fuhrpark, Tankliste, Rechnungen, plus
   (kein Client-Zugriff, `_shared/password-crypto.ts`). Schlüssel: Secret
   `EXTERNAL_PASSWORD_KEY` der Edge Functions, je Projekt ein eigener. Passwörter der
   eigenen Fahrer werden nirgends gespeichert.
+- Reisekosten: `lib/travelCosts.ts` und `supabase/functions/_shared/travel-costs.ts`
+  sind identisch (App-Anzeige und Excel-Export rechnen gleich). Sätze in
+  `travel_cost_rates`, vom Chef überschriebene Beträge in `travel_cost_entries.amount_*`.
 - Migrationen und Functions werden von Hand im Supabase-Dashboard eingespielt.
 - `.github/workflows/`: Keep-Alive-Ping alle 3 Tage, damit das Free-Tier-Projekt
   nicht pausiert (bisher nur das Echtprojekt).
