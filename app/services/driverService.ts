@@ -27,3 +27,19 @@ export async function getDrivers(): Promise<Driver[]> {
 
   return data.drivers ?? [];
 }
+
+/**
+ * Der heutige LKW je Fahrer (profiles.license_plate), für die
+ * Wochenübersicht. Der Chef darf alle Profile lesen (RLS in
+ * 20260915110000_create_profiles.sql).
+ */
+export async function getDriverPlates(): Promise<Map<string, string>> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, license_plate')
+    .eq('role', 'driver');
+  if (error) throw new Error(error.message);
+  return new Map(
+    (data ?? []).map((row) => [row.id as string, String(row.license_plate ?? '').trim()])
+  );
+}

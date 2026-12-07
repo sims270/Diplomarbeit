@@ -9,6 +9,7 @@ import { useAuth } from '@/app/context/AuthContext';
 import { useTranslation } from '@/hooks/use-translation';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { getBilledOrderIds } from '../../services/invoiceService';
 import { getAllOrders, type Order } from '../../services/orderService';
 import {
   type ExternalOrder,
@@ -35,6 +36,8 @@ export default function ChefDashboardScreen() {
   const { isLoading, isAuthenticated, isOfflineMode } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [externalOrders, setExternalOrders] = useState<ExternalOrder[]>([]);
+  // Verrechnete Aufträge für das Abzeichen in der Liste unten.
+  const [billedIds, setBilledIds] = useState<Set<string>>(new Set());
   const [drivers, setDrivers] = useState<Driver[]>([]);
 
   // Kacheln und Auftragsliste zeigen denselben Zeitraum, beim Öffnen den
@@ -114,6 +117,8 @@ export default function ChefDashboardScreen() {
     try {
       setOrders(await getAllOrders());
       setExternalOrders(await getAllExternalOrders());
+      // Fehlt das, fehlt nur das Abzeichen.
+      setBilledIds(await getBilledOrderIds().catch(() => new Set<string>()));
     } catch {
       // Stats are just a glance-at-a-glance summary — fall back to zeros
       // rather than blocking the rest of the dashboard on this.
@@ -190,6 +195,7 @@ export default function ChefDashboardScreen() {
             externalOrders={externalOrders}
             drivers={drivers}
             period={period}
+            billedIds={billedIds}
           />
         </View>
 

@@ -307,6 +307,8 @@ export default function ChefTankTabScreen() {
                 isExporting={isExportingWeekly}
                 fileName={weeklyFileName}
                 onExport={handleExportUmsatzliste2}
+                openLabel={t('chefDashboard', 'exportUmsatzliste2Open')}
+                onOpen={() => router.push('/chef/week')}
               />
               <ExportTile
                 icon="trending-up"

@@ -50,7 +50,7 @@ interface ExternalAccessPanelProps {
  * neu anlegen. Jede Aktion wirkt sofort, unabhängig vom Formular darüber.
  */
 export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelProps) {
-  const { id: orderId, orderNr, recipientCompany, unloadingDate } = order;
+  const { id: orderId, orderNr, recipientCompany, unloadingDate, unloadingDateUntil } = order;
   const styles = useThemedStyles(createStyles);
   const { c } = useAppTheme();
   const { t } = useTranslation();
@@ -89,7 +89,7 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
   const effectiveChoice = activeAccesses.length === 0 ? NEW_ACCESS : choice;
   const effectiveLabel = label ?? recipientCompany;
   const effectiveUsername = username ?? suggestUsername(effectiveLabel);
-  const effectiveExpiresOn = expiresOn ?? suggestExpiresOn(unloadingDate);
+  const effectiveExpiresOn = expiresOn ?? suggestExpiresOn(unloadingDateUntil || unloadingDate);
 
   // Führt eine Aktion aus, lädt danach neu und meldet Fehler — damit nicht
   // jeder Button seine eigene Fehlerbehandlung braucht.

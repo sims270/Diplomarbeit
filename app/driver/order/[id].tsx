@@ -15,7 +15,7 @@ import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-the
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showConfirm } from '@/lib/alert';
-import { isoToGerman, timestampToGerman } from '@/lib/dateFormat';
+import { formatDateRange, timestampToGerman } from '@/lib/dateFormat';
 import { companyOf, formatStopTermin } from '@/lib/extraStops';
 import { formatTimeWindow } from '@/lib/pdfLayout';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -249,7 +249,8 @@ export default function DriverOrderDetailScreen() {
     return statusMap[status] || status;
   };
 
-  const formatDate = (date: string) => (date ? isoToGerman(date) : EMPTY);
+  const formatDate = (date: string, dateUntil = '') =>
+    date ? formatDateRange(date, dateUntil) : EMPTY;
 
   const formatTimestamp = (timestamp: string) =>
     timestamp ? timestampToGerman(timestamp) : EMPTY;
@@ -386,7 +387,7 @@ export default function DriverOrderDetailScreen() {
               <Text style={styles.sectionTitle}>{t('driverOrderDetail', 'pickupSection')}</Text>
               {renderRow(t('driverOrderDetail', 'companyLabel'), order.loadingCompany)}
               {renderRow(t('driverOrderDetail', 'addressLabel'), order.loadingAddress)}
-              {renderRow(t('driverOrderDetail', 'dateLabel'), formatDate(order.loadingDate))}
+              {renderRow(t('driverOrderDetail', 'dateLabel'), formatDate(order.loadingDate, order.loadingDateUntil))}
               {renderRow(
                 t('driverOrderDetail', 'timeLabel'),
                 formatTimeWindow(order.loadingTimeFrom, order.loadingTimeUntil)
@@ -410,7 +411,7 @@ export default function DriverOrderDetailScreen() {
               <Text style={styles.sectionTitle}>{t('driverOrderDetail', 'deliverySection')}</Text>
               {renderRow(t('driverOrderDetail', 'companyLabel'), order.unloadingCompany)}
               {renderRow(t('driverOrderDetail', 'addressLabel'), order.unloadingAddress)}
-              {renderRow(t('driverOrderDetail', 'dateLabel'), formatDate(order.unloadingDate))}
+              {renderRow(t('driverOrderDetail', 'dateLabel'), formatDate(order.unloadingDate, order.unloadingDateUntil))}
               {renderRow(
                 t('driverOrderDetail', 'timeLabel'),
                 formatTimeWindow(order.unloadingTimeFrom, order.unloadingTimeUntil)

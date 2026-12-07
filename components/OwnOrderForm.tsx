@@ -9,7 +9,7 @@ import {
 } from '@/app/services/siteCompanyService';
 import { addUnloadingCompanyIfNew, getUnloadingCompanies } from '@/app/services/unloadingCompanyService';
 import { CreditNoteCheckbox } from '@/components/CreditNoteCheckbox';
-import { DateField } from '@/components/DateField';
+import { DateRangeField } from '@/components/DateRangeField';
 import { ExtraStopsEditor } from '@/components/ExtraStopsEditor';
 import { NewCompanyModal } from '@/components/NewCompanyModal';
 import { TimeField } from '@/components/TimeField';
@@ -22,7 +22,7 @@ import { EuroAmountInput } from '@/components/EuroAmountInput';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert } from '@/lib/alert';
-import { cleanStops } from '@/lib/extraStops';
+import { cleanStops, hasInvalidDateRange } from '@/lib/extraStops';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -55,6 +55,7 @@ const emptyFields: OrderFields = {
   // den Kilometern, beim Beilader nicht.
   cargoType: 'komplett',
   loadingDate: '',
+  loadingDateUntil: '',
   loadingTimeFrom: '',
   loadingTimeUntil: '',
   loadingCompany: '',
@@ -63,6 +64,7 @@ const emptyFields: OrderFields = {
   loadingMeters: '',
   referenceNumber: '',
   unloadingDate: '',
+  unloadingDateUntil: '',
   unloadingTimeFrom: '',
   unloadingTimeUntil: '',
   unloadingCompany: '',
@@ -267,17 +269,20 @@ export function OwnOrderForm({
     !pickerCompanies.some((option) => option.value.toLowerCase() === typedClient.toLowerCase());
 
   const handleSubmit = async () => {
-    const {
-      loadingDate, loadingCompany, loadingAddress, cargoDescription,
-      unloadingDate, unloadingCompany, unloadingAddress,
-    } = form;
+    const { loadingCompany, loadingAddress, unloadingCompany, unloadingAddress } = form;
 
-    // Ladegut ist Pflicht wie beim Fremdauftrag: Ohne weiß der Fahrer nicht, was er lädt.
+    // Pflicht sind nur Firma und Adresse der Lade- und Entladestelle: ohne sie
+    // weiß niemand, wohin. Datum, Ladegut usw. kommen oft erst später.
     if (
-      !loadingDate.trim() || !loadingCompany.trim() || !loadingAddress.trim() || !cargoDescription.trim() ||
-      !unloadingDate.trim() || !unloadingCompany.trim() || !unloadingAddress.trim()
+      !loadingCompany.trim() || !loadingAddress.trim() ||
+      !unloadingCompany.trim() || !unloadingAddress.trim()
     ) {
       showAlert(t('common', 'error'), t('chefOwnOrder', 'alertFillFields'));
+      return;
+    }
+
+    if (hasInvalidDateRange(form)) {
+      showAlert(t('common', 'error'), t('dateRange', 'alertInvalid'));
       return;
     }
 
@@ -377,9 +382,11 @@ export function OwnOrderForm({
       <View style={styles.pair}>
         <View style={styles.pairItem}>
           <Text style={styles.sectionTitle}>{t('chefOwnOrder', 'loadingSection')}</Text>
-          <DateField
-            value={form.loadingDate}
-            onChange={set('loadingDate')}
+          <DateRangeField
+            from={form.loadingDate}
+            until={form.loadingDateUntil}
+            onChangeFrom={set('loadingDate')}
+            onChangeUntil={set('loadingDateUntil')}
             placeholder={t('chefOwnOrder', 'dateLabel')}
           />
           <View style={styles.timeRow}>
@@ -448,9 +455,11 @@ export function OwnOrderForm({
         </View>
         <View style={styles.pairItem}>
       <Text style={styles.sectionTitle}>{t('chefOwnOrder', 'unloadingSection')}</Text>
-      <DateField
-        value={form.unloadingDate}
-        onChange={set('unloadingDate')}
+      <DateRangeField
+        from={form.unloadingDate}
+        until={form.unloadingDateUntil}
+        onChangeFrom={set('unloadingDate')}
+        onChangeUntil={set('unloadingDateUntil')}
         placeholder={t('chefOwnOrder', 'dateLabel')}
       />
       <View style={styles.timeRow}>

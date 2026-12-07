@@ -34,6 +34,7 @@ export default function ChefLayout() {
         <Stack.Screen name="invoices" />
         <Stack.Screen name="drafts" />
         <Stack.Screen name="travel-costs" />
+        <Stack.Screen name="week" />
       </Stack>
       {/* Unter dem Stack, damit die Leiste auf jeder Unterseite sichtbar bleibt. */}
       {user?.role === 'boss' && <ChefTabBar />}

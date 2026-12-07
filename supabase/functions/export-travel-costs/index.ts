@@ -17,6 +17,7 @@ import { fetchAll } from "../_shared/fetch-all.ts";
 import {
   calculateTravelCosts,
   INLAND_COUNTRY,
+  matchRateCountry,
   type TravelCostAmounts,
   type TravelCostRate,
   type TravelCostSegments,
@@ -139,6 +140,7 @@ function writeSheet(
   name: string,
   group: SheetGroup,
   computed: Map<string, TravelCostAmounts>,
+  rates: TravelCostRate[],
 ): void {
   const sheet = workbook.addWorksheet(name);
   sheet.columns = COLUMNS.map((col) => ({ key: col.key, width: col.width }));
@@ -204,7 +206,9 @@ function writeSheet(
       inlandFrom: entry.inland_from,
       inlandUntil: entry.inland_until,
       border: entry.border || null,
-      country: entry.abroad_from ? entry.country : null,
+      // Nur das Land, auch wenn ein alter Eintrag den Ort dahinter hat
+      // ("Frankreich, 25640 Champoux"). Orte stehen nur in der App.
+      country: entry.abroad_from ? matchRateCountry(entry.country, rates) ?? entry.country : null,
       abroadFrom: entry.abroad_from,
       abroadUntil: entry.abroad_until,
     });
@@ -349,7 +353,7 @@ Deno.serve(async (req) => {
       abroadFrom: entry.abroad_from,
       abroadUntil: entry.abroad_until,
     }));
-    writeSheet(workbook, toSheetName(group, taken), group, calculateTravelCosts(segments, rates));
+    writeSheet(workbook, toSheetName(group, taken), group, calculateTravelCosts(segments, rates), rates);
   }
 
   const buffer = await workbook.xlsx.writeBuffer();

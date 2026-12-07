@@ -17,18 +17,27 @@ export interface TravelCostEntry extends TravelCostSegments {
   driverId: string | null;
   driverName: string;
   licensePlate: string;
+  /** Freiwillige Orte ('A-8010 Graz'), nur zur Info — gerechnet wird mit dem Land. */
+  inlandPlace: string;
+  abroadPlace: string;
   createdAt: string;
   /** Vom Chef gesetzte Beträge; null = berechnen. */
   overrides: TravelCostAmounts;
 }
 
-export type TravelCostInput = Omit<TravelCostSegments, 'id'> & { licensePlate: string };
+export type TravelCostInput = Omit<TravelCostSegments, 'id'> & {
+  licensePlate: string;
+  inlandPlace: string;
+  abroadPlace: string;
+};
 
 interface TravelCostRow {
   id: string;
   driver_id: string | null;
   driver_name: string;
   license_plate: string;
+  inland_place: string | null;
+  abroad_place: string | null;
   created_at: string;
   entry_date: string;
   inland_from: string | null;
@@ -52,6 +61,8 @@ function mapRow(row: TravelCostRow): TravelCostEntry {
     driverId: row.driver_id,
     driverName: row.driver_name,
     licensePlate: row.license_plate,
+    inlandPlace: row.inland_place ?? '',
+    abroadPlace: row.abroad_place ?? '',
     createdAt: row.created_at,
     entryDate: row.entry_date,
     inlandFrom: row.inland_from,
@@ -72,21 +83,25 @@ function mapRow(row: TravelCostRow): TravelCostEntry {
 function toColumns(input: TravelCostInput) {
   const time = (value: string | null) => (value && value.trim() ? value.trim() : null);
   const hasAbroad = Boolean(time(input.abroadFrom));
+  const hasInland = Boolean(time(input.inlandFrom));
   return {
     entry_date: input.entryDate,
     license_plate: input.licensePlate.trim().toUpperCase(),
     inland_from: time(input.inlandFrom),
     inland_until: time(input.inlandUntil),
+    // Ohne Abschnitt kein Ort, sonst bliebe ein alter stehen.
+    inland_place: hasInland ? input.inlandPlace.trim() : '',
     border: input.border.trim(),
     // Ohne Auslands-Abschnitt kein Land — sonst bliebe ein altes stehen.
     country: hasAbroad ? input.country.trim() : '',
     abroad_from: time(input.abroadFrom),
     abroad_until: time(input.abroadUntil),
+    abroad_place: hasAbroad ? input.abroadPlace.trim() : '',
   };
 }
 
 const SELECT =
-  'id, driver_id, driver_name, license_plate, created_at, entry_date, inland_from, inland_until, border, country, abroad_from, abroad_until, amount_inland, amount_abroad, amount_night_abroad, amount_night_inland';
+  'id, driver_id, driver_name, license_plate, inland_place, abroad_place, created_at, entry_date, inland_from, inland_until, border, country, abroad_from, abroad_until, amount_inland, amount_abroad, amount_night_abroad, amount_night_inland';
 
 /** Einträge eines Monats ('YYYY-MM'); für den Fahrer nur seine eigenen (RLS). */
 export async function getTravelCostsForMonth(month: string): Promise<TravelCostEntry[]> {

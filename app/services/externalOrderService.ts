@@ -28,6 +28,8 @@ export interface ExternalOrder {
   recipientAddress: string;
 
   loadingDate: string;
+  /** Letzter Ladetag bei einem Zeitraum; leer = nur loadingDate (20261207100000_order_date_ranges.sql). */
+  loadingDateUntil: string;
   loadingTimeFrom: string;
   loadingTimeUntil: string;
   loadingCompany: string;
@@ -37,6 +39,8 @@ export interface ExternalOrder {
   loadingMeters: string;
 
   unloadingDate: string;
+  /** Letzter Entladetag bei einem Zeitraum; leer = nur unloadingDate. */
+  unloadingDateUntil: string;
   unloadingTimeFrom: string;
   unloadingTimeUntil: string;
   unloadingCompany: string;
@@ -112,10 +116,10 @@ export function externalOrderTileStatus(order: ExternalOrder): 'pending' | 'assi
   return order.assignedExternalUserId ? 'assigned' : 'pending';
 }
 
-// orderNr stays editable: leaving it blank auto-assigns the next number
-// from the sequence shared with orderService (see fieldsToRow and the
-// order_nr_seq comment in the migration) — Fremdaufträge and eigene
-// Aufträge never collide on the same number. Typing one overrides it.
+// orderNr stays editable: leaving it blank auto-assigns the next number of
+// the external-order sequence (external_order_nr_seq, getrennt von den
+// eigenen Aufträgen seit 20261207120000_separate_order_numbers.sql). Typing
+// one overrides it.
 // Status und Abschluss gehören nicht ins Formular — die setzt das Erledigen.
 export type ExternalOrderFields = Omit<
   ExternalOrder,
@@ -141,6 +145,13 @@ function fromDateColumn(value: string | null): string {
   return value ?? '';
 }
 
+// "bis" gleich "von" ist ein einzelner Tag. Entwürfe von vor dem Zeitraum
+// kennen das Feld nicht, deshalb ?? ''.
+function toUntilColumn(from: string, until: string | undefined): string | null {
+  const value = (until ?? '').trim();
+  return value && value !== from.trim() ? value : null;
+}
+
 function rowToOrder(row: any): ExternalOrder {
   return {
     id: row.id,
@@ -152,6 +163,7 @@ function rowToOrder(row: any): ExternalOrder {
     recipientContact: row.recipient_contact,
     recipientAddress: row.recipient_address ?? '',
     loadingDate: fromDateColumn(row.loading_date),
+    loadingDateUntil: fromDateColumn(row.loading_date_until ?? null),
     loadingTimeFrom: row.loading_time_from,
     loadingTimeUntil: row.loading_time_until,
     loadingCompany: row.loading_company,
@@ -160,6 +172,7 @@ function rowToOrder(row: any): ExternalOrder {
     cargoDescription: row.cargo_description,
     loadingMeters: row.loading_meters,
     unloadingDate: fromDateColumn(row.unloading_date),
+    unloadingDateUntil: fromDateColumn(row.unloading_date_until ?? null),
     unloadingTimeFrom: row.unloading_time_from,
     unloadingTimeUntil: row.unloading_time_until,
     unloadingCompany: row.unloading_company,
@@ -197,6 +210,7 @@ function fieldsToRow(data: ExternalOrderFields): Record<string, unknown> {
     recipient_contact: data.recipientContact,
     recipient_address: data.recipientAddress,
     loading_date: toDateColumn(data.loadingDate),
+    loading_date_until: toUntilColumn(data.loadingDate, data.loadingDateUntil),
     loading_time_from: data.loadingTimeFrom,
     loading_time_until: data.loadingTimeUntil,
     loading_company: data.loadingCompany,
@@ -205,6 +219,7 @@ function fieldsToRow(data: ExternalOrderFields): Record<string, unknown> {
     cargo_description: data.cargoDescription,
     loading_meters: data.loadingMeters,
     unloading_date: toDateColumn(data.unloadingDate),
+    unloading_date_until: toUntilColumn(data.unloadingDate, data.unloadingDateUntil),
     unloading_time_from: data.unloadingTimeFrom,
     unloading_time_until: data.unloadingTimeUntil,
     unloading_company: data.unloadingCompany,

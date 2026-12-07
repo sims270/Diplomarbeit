@@ -523,3 +523,25 @@ export async function downloadInvoiceXlsx(invoice: Invoice): Promise<void> {
   // Download ab, wenn die URL noch im selben Durchlauf verworfen wird.
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
+
+/**
+ * Ids aller verrechneten Aufträge, eigene und fremde gemischt: auf einer
+ * Rechnung (invoice_items) oder mit eingetragener Gutschrift (credit_notes).
+ * Für das Abzeichen "Verrechnet" in der Auftragsliste.
+ */
+export async function getBilledOrderIds(): Promise<Set<string>> {
+  type Row = { order_id: string | null; external_order_id: string | null };
+  const [items, creditNotes] = await Promise.all([
+    fetchAll<Row>((from, to) =>
+      supabase.from('invoice_items').select('order_id, external_order_id').order('id').range(from, to)
+    ),
+    fetchAll<Row>((from, to) =>
+      supabase.from('credit_notes').select('order_id, external_order_id').order('id').range(from, to)
+    ),
+  ]);
+  return new Set(
+    [...items, ...creditNotes]
+      .map((row) => row.order_id ?? row.external_order_id)
+      .filter((id): id is string => Boolean(id))
+  );
+}

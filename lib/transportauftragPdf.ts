@@ -1,5 +1,5 @@
 import type { ExternalOrder } from '@/app/services/externalOrderService';
-import { dateToIso, isoToGerman } from '@/lib/dateFormat';
+import { dateToIso, formatDateRange, isoToGerman } from '@/lib/dateFormat';
 import { extraStopsPdfRows } from '@/lib/extraStops';
 import {
   escapeHtml,
@@ -215,8 +215,8 @@ function price(amount: string, tail: string): string {
 export function buildTransportauftragHtml(order: ExternalOrder): string {
   // Dates are stored as plain ISO ('YYYY-MM-DD') from the date picker;
   // the paper template shows the German "TT.MM.JJJJ" form.
-  const loadingDateDisplay = order.loadingDate ? isoToGerman(order.loadingDate) : '';
-  const unloadingDateDisplay = order.unloadingDate ? isoToGerman(order.unloadingDate) : '';
+  const loadingDateDisplay = formatDateRange(order.loadingDate, order.loadingDateUntil);
+  const unloadingDateDisplay = formatDateRange(order.unloadingDate, order.unloadingDateUntil);
   const loadingTimeWindow = formatTimeWindow(order.loadingTimeFrom, order.loadingTimeUntil);
   const unloadingTimeWindow = formatTimeWindow(order.unloadingTimeFrom, order.unloadingTimeUntil);
   const loadingUntil = loadingTimeWindow

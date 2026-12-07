@@ -45,12 +45,22 @@ export function isDateInPeriod(isoDate: string, period: string): boolean {
  * und Jahr gilt das Ladedatum, sonst das Entladedatum.
  */
 export function isOrderInPeriod(
-  order: { loadingDate: string; unloadingDate: string },
+  order: {
+    loadingDate: string;
+    unloadingDate: string;
+    loadingDateUntil?: string;
+    unloadingDateUntil?: string;
+  },
   period: string
 ): boolean {
   if (period === TODAY_PERIOD) {
+    // Bei einem Zeitraum zählt jeder Tag darin, nicht nur der erste.
+    const today = dateToIso(new Date());
+    const covers = (from: string, until?: string) =>
+      !!from && from <= today && today <= (until || from);
     return (
-      isDateInPeriod(order.loadingDate, period) || isDateInPeriod(order.unloadingDate, period)
+      covers(order.loadingDate, order.loadingDateUntil) ||
+      covers(order.unloadingDate, order.unloadingDateUntil)
     );
   }
   return isDateInPeriod(order.loadingDate || order.unloadingDate, period);

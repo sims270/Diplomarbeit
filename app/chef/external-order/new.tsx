@@ -75,7 +75,7 @@ export default function NewExternalOrderScreen() {
   const effectiveUsername = (fields: ExternalOrderFields) =>
     username ?? suggestUsername(effectiveLabel(fields));
   const effectiveExpiresOn = (fields: ExternalOrderFields) =>
-    expiresOn ?? suggestExpiresOn(fields.unloadingDate);
+    expiresOn ?? suggestExpiresOn(fields.unloadingDateUntil || fields.unloadingDate);
 
   // Drei Wege hierher, wie beim eigenen Auftrag (app/chef/order/new.tsx):
   // "Neu", "Duplizieren" (?copyFrom=<id>) und "Entwürfe" (?draft=<Schlüssel>).

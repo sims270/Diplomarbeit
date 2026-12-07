@@ -43,7 +43,9 @@ interface FormState {
   licensePlate: string;
   inlandFrom: string;
   inlandUntil: string;
+  inlandPlace: string;
   border: string;
+  abroadPlace: string;
   country: string;
   abroadFrom: string;
   abroadUntil: string;
@@ -68,7 +70,9 @@ export default function DriverTravelCostsScreen() {
       licensePlate,
       inlandFrom: '',
       inlandUntil: '',
+      inlandPlace: '',
       border: '',
+      abroadPlace: '',
       country: '',
       abroadFrom: '',
       abroadUntil: '',
@@ -140,6 +144,8 @@ export default function DriverTravelCostsScreen() {
       licensePlate: tidied.licensePlate,
       inlandFrom: tidied.inlandFrom || null,
       inlandUntil: tidied.inlandUntil || null,
+      inlandPlace: tidied.inlandPlace,
+      abroadPlace: tidied.abroadPlace,
       border: tidied.border,
       country: tidied.country,
       abroadFrom: tidied.abroadFrom || null,
@@ -175,6 +181,8 @@ export default function DriverTravelCostsScreen() {
       licensePlate: entry.licensePlate,
       inlandFrom: entry.inlandFrom ?? '',
       inlandUntil: entry.inlandUntil ?? '',
+      inlandPlace: entry.inlandPlace,
+      abroadPlace: entry.abroadPlace,
       border: entry.border,
       country: entry.country,
       abroadFrom: entry.abroadFrom ?? '',
@@ -254,6 +262,14 @@ export default function DriverTravelCostsScreen() {
                     {timeInput('inlandFrom', t('travelCosts', 'from'))}
                     {timeInput('inlandUntil', t('travelCosts', 'until'))}
                   </View>
+                  <TextInput
+                    placeholderTextColor={c.placeholder}
+                    keyboardAppearance={scheme}
+                    style={[styles.input, styles.placeInput]}
+                    value={form.inlandPlace}
+                    onChangeText={set('inlandPlace')}
+                    placeholder={t('travelCosts', 'placePlaceholder')}
+                  />
 
                   <Text style={styles.groupTitle}>{t('travelCosts', 'abroadTitle')}</Text>
                   <Text style={styles.label}>{t('travelCosts', 'fieldBorder')}</Text>
@@ -270,6 +286,14 @@ export default function DriverTravelCostsScreen() {
                     onChange={set('country')}
                     options={TRAVEL_COUNTRIES}
                     title={t('travelCosts', 'fieldCountry')}
+                  />
+                  <TextInput
+                    placeholderTextColor={c.placeholder}
+                    keyboardAppearance={scheme}
+                    style={[styles.input, styles.placeInput]}
+                    value={form.abroadPlace}
+                    onChangeText={set('abroadPlace')}
+                    placeholder={t('travelCosts', 'abroadPlacePlaceholder')}
                   />
 
                   <View style={[styles.timeRow, styles.abroadTimes]}>
@@ -325,13 +349,20 @@ export default function DriverTravelCostsScreen() {
                         {entry.licensePlate ? <Text style={styles.entryPlate}>{entry.licensePlate}</Text> : null}
                       </View>
                       <View style={styles.entryRow}>
-                        <Text style={styles.entryLabel}>{t('travelCosts', 'inlandTitle')}</Text>
+                        <Text style={styles.entryLabel}>
+                          {[t('travelCosts', 'inlandTitle'), entry.inlandPlace].filter(Boolean).join(', ')}
+                        </Text>
                         <Text style={styles.entryValue}>{span(entry.inlandFrom, entry.inlandUntil)}</Text>
                       </View>
                       {entry.abroadFrom ? (
                         <View style={styles.entryRow}>
                           <Text style={styles.entryLabel}>
-                            {[entry.country, entry.border && `(${entry.border})`].filter(Boolean).join(' ')}
+                            {[
+                              [entry.country, entry.abroadPlace].filter(Boolean).join(', '),
+                              entry.border && `(${entry.border})`,
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
                           </Text>
                           <Text style={styles.entryValue}>{span(entry.abroadFrom, entry.abroadUntil)}</Text>
                         </View>
@@ -399,6 +430,7 @@ const createStyles = (theme: AppTheme) => {
     timeRow: { flexDirection: 'row', gap: Spacing.sm },
     timeInput: { flex: 1, textAlign: 'center', fontVariant: ['tabular-nums'] },
     abroadTimes: { marginTop: Spacing.sm },
+    placeInput: { marginTop: Spacing.sm },
     hint: { ...Typography.footnote, color: c.textSecondary, marginTop: Spacing.sm },
     saveButton: { ...u.primaryButton, marginTop: Spacing.sm },
     saveButtonText: u.primaryButtonText,

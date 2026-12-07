@@ -12,7 +12,7 @@ import { Colors, shadow, Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
-import { isoToGerman } from '@/lib/dateFormat';
+import { formatDateRange, isoToGerman } from '@/lib/dateFormat';
 import { formatTimeWindow } from '@/lib/pdfLayout';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -65,10 +65,11 @@ export default function ExternalDriverHomeScreen() {
     router.replace('/');
   };
 
-  const formatDateTime = (date: string, from: string, until: string) => {
+  const formatDateTime = (date: string, dateUntil: string, from: string, until: string) => {
     if (!date) return '—';
     const window = formatTimeWindow(from, until);
-    return window ? `${isoToGerman(date)}, ${window}` : isoToGerman(date);
+    const day = formatDateRange(date, dateUntil);
+    return window ? `${day}, ${window}` : day;
   };
 
   const renderOrder = (order: ExternalDriverOrder) => {
@@ -105,7 +106,7 @@ export default function ExternalDriverHomeScreen() {
             {order.loadingAddress ? `, ${order.loadingAddress}` : ''}
           </Text>
           <Text style={styles.timeText}>
-            {formatDateTime(order.loadingDate, order.loadingTimeFrom, order.loadingTimeUntil)}
+            {formatDateTime(order.loadingDate, order.loadingDateUntil, order.loadingTimeFrom, order.loadingTimeUntil)}
           </Text>
           <ExtraStopLines
             stops={order.extraLoadingStops}
@@ -123,7 +124,7 @@ export default function ExternalDriverHomeScreen() {
             {order.unloadingAddress ? `, ${order.unloadingAddress}` : ''}
           </Text>
           <Text style={styles.timeText}>
-            {formatDateTime(order.unloadingDate, order.unloadingTimeFrom, order.unloadingTimeUntil)}
+            {formatDateTime(order.unloadingDate, order.unloadingDateUntil, order.unloadingTimeFrom, order.unloadingTimeUntil)}
           </Text>
           <ExtraStopLines
             stops={order.extraUnloadingStops}

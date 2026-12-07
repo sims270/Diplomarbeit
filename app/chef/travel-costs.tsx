@@ -64,7 +64,9 @@ interface EditState {
   licensePlate: string;
   inlandFrom: string;
   inlandUntil: string;
+  inlandPlace: string;
   border: string;
+  abroadPlace: string;
   country: string;
   abroadFrom: string;
   abroadUntil: string;
@@ -154,6 +156,8 @@ export default function ChefTravelCostsScreen() {
       licensePlate: entry.licensePlate,
       inlandFrom: entry.inlandFrom ?? '',
       inlandUntil: entry.inlandUntil ?? '',
+      inlandPlace: entry.inlandPlace,
+      abroadPlace: entry.abroadPlace,
       border: entry.border,
       country: entry.country,
       abroadFrom: entry.abroadFrom ?? '',
@@ -180,6 +184,8 @@ export default function ChefTravelCostsScreen() {
       licensePlate: edit.licensePlate,
       inlandFrom: times.inlandFrom || null,
       inlandUntil: times.inlandUntil || null,
+      inlandPlace: edit.inlandPlace,
+      abroadPlace: edit.abroadPlace,
       border: edit.border,
       country: edit.country,
       abroadFrom: times.abroadFrom || null,
@@ -338,8 +344,10 @@ export default function ChefTravelCostsScreen() {
                       <Text style={styles.entryDate}>{isoToGerman(entry.entryDate)}</Text>
                       <Text style={styles.entryTimes}>
                         {[
-                          entry.inlandFrom && `${t('travelCosts', 'inlandShort')} ${span(entry.inlandFrom, entry.inlandUntil)}`,
-                          entry.abroadFrom && `${entry.country} ${span(entry.abroadFrom, entry.abroadUntil)}`,
+                          entry.inlandFrom &&
+                            `${[t('travelCosts', 'inlandShort'), entry.inlandPlace].filter(Boolean).join(', ')} ${span(entry.inlandFrom, entry.inlandUntil)}`,
+                          entry.abroadFrom &&
+                            `${[entry.country, entry.abroadPlace].filter(Boolean).join(', ')} ${span(entry.abroadFrom, entry.abroadUntil)}`,
                         ]
                           .filter(Boolean)
                           .join(' · ')}
@@ -401,6 +409,7 @@ export default function ChefTravelCostsScreen() {
                     {field('inlandFrom', t('travelCosts', 'from'), true)}
                     {field('inlandUntil', t('travelCosts', 'until'), true)}
                   </View>
+                  {field('inlandPlace', t('travelCosts', 'fieldPlace'))}
                   <Text style={styles.groupTitle}>{t('travelCosts', 'abroadTitle')}</Text>
                   {(['border', 'country'] as const).map((key) => (
                     <View key={key}>
@@ -415,6 +424,7 @@ export default function ChefTravelCostsScreen() {
                       />
                     </View>
                   ))}
+                  {field('abroadPlace', t('travelCosts', 'fieldPlace'))}
                   <View style={styles.timeRow}>
                     {field('abroadFrom', t('travelCosts', 'from'), true)}
                     {field('abroadUntil', t('travelCosts', 'until'), true)}

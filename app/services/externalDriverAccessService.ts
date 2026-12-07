@@ -52,7 +52,8 @@ export function addDays(isoDate: string, days: number): string {
 /**
  * Vorschlag für "gültig bis": eine Woche nach dem Entladedatum — bis dahin
  * sind die Belege normalerweise hochgeladen. Ohne (oder mit vergangenem)
- * Entladedatum eine Woche ab heute.
+ * Entladedatum eine Woche ab heute. Bei einem Entladezeitraum den letzten
+ * Tag übergeben.
  */
 export function suggestExpiresOn(unloadingDate: string): string {
   const today = todayIso();

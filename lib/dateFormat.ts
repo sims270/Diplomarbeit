@@ -57,3 +57,23 @@ export function timestampToGerman(timestamp: string): string {
   if (Number.isNaN(parsed.getTime())) return timestamp;
   return `${isoToGerman(dateToIso(parsed))}, ${dateToTimeString(parsed)} Uhr`;
 }
+
+/**
+ * Lade-/Entladezeitraum: "08.12.2026" oder "08.12.–09.12.2026". Ist "bis"
+ * leer oder gleich "von", ist es ein einzelner Tag. Über einen Jahreswechsel
+ * stehen beide Daten voll da.
+ */
+export function formatDateRange(from: string, until: string | null | undefined): string {
+  if (!from) return until ? isoToGerman(until) : '';
+  if (!until || until === from) return isoToGerman(from);
+  const [fromYear, fromMonth, fromDay] = from.split('-');
+  const sameYear = fromYear === until.split('-')[0];
+  return sameYear
+    ? `${fromDay}.${fromMonth}.–${isoToGerman(until)}`
+    : `${isoToGerman(from)}–${isoToGerman(until)}`;
+}
+
+/** "bis" liegt vor "von" — dann darf das Formular nicht speichern. */
+export function isInvalidDateRange(from: string, until: string | null | undefined): boolean {
+  return Boolean(from && until && until < from);
+}

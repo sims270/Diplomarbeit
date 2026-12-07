@@ -42,8 +42,12 @@ export interface Order {
   startOdometer: number | null;
   loadingOdometer: number | null;
   unloadingOdometer: number | null;
+  /** Kennzeichen des LKW, beim Erledigen festgehalten; vorher leer. */
+  licensePlate: string;
 
   loadingDate: string;
+  /** Letzter Ladetag bei einem Zeitraum; leer = nur loadingDate (20261207100000_order_date_ranges.sql). */
+  loadingDateUntil: string;
   loadingTimeFrom: string;
   loadingTimeUntil: string;
   loadingCompany: string;
@@ -60,6 +64,8 @@ export interface Order {
   referenceNumber: string;
 
   unloadingDate: string;
+  /** Letzter Entladetag bei einem Zeitraum; leer = nur unloadingDate. */
+  unloadingDateUntil: string;
   unloadingTimeFrom: string;
   unloadingTimeUntil: string;
   unloadingCompany: string;
@@ -85,10 +91,10 @@ export interface Order {
   creditNote: boolean;
 }
 
-// orderNr stays editable: leaving it blank auto-assigns the next number
-// from the sequence shared with externalOrderService (see fieldsToRow and
-// the order_nr_seq comment in the migration) — eigene Aufträge and
-// Fremdaufträge never collide on the same number. Typing one overrides it.
+// orderNr stays editable: leaving it blank auto-assigns the next number of
+// the own-order sequence (order_nr_seq). Fremdaufträge zählen seit
+// 20261207120000_separate_order_numbers.sql getrennt, dieselbe Nummer kann
+// also in beiden Listen vorkommen. Typing one overrides it.
 // Kilometer und Kilometerstände sind hier bewusst nicht dabei: Die trägt
 // der Fahrer beim Erledigen ein, nicht der Chef beim Anlegen — geschrieben
 // werden sie ausschließlich über complete_order.
@@ -105,6 +111,7 @@ export type OrderFields = Omit<
   | 'startOdometer'
   | 'loadingOdometer'
   | 'unloadingOdometer'
+  | 'licensePlate'
 >;
 
 // orders.loading_date/unloading_date are real `date` columns — an empty
@@ -115,6 +122,13 @@ function toDateColumn(value: string): string | null {
 
 function fromDateColumn(value: string | null): string {
   return value ?? '';
+}
+
+// "bis" gleich "von" ist ein einzelner Tag. Entwürfe von vor dem Zeitraum
+// kennen das Feld nicht, deshalb ?? ''.
+function toUntilColumn(from: string, until: string | undefined): string | null {
+  const value = (until ?? '').trim();
+  return value && value !== from.trim() ? value : null;
 }
 
 function rowToOrder(row: any): Order {
@@ -133,7 +147,9 @@ function rowToOrder(row: any): Order {
     startOdometer: row.start_odometer ?? null,
     loadingOdometer: row.loading_odometer ?? null,
     unloadingOdometer: row.unloading_odometer ?? null,
+    licensePlate: row.license_plate ?? '',
     loadingDate: fromDateColumn(row.loading_date),
+    loadingDateUntil: fromDateColumn(row.loading_date_until ?? null),
     loadingTimeFrom: row.loading_time_from,
     loadingTimeUntil: row.loading_time_until,
     loadingCompany: row.loading_company,
@@ -142,6 +158,7 @@ function rowToOrder(row: any): Order {
     loadingMeters: row.loading_meters,
     referenceNumber: row.reference_number ?? '',
     unloadingDate: fromDateColumn(row.unloading_date),
+    unloadingDateUntil: fromDateColumn(row.unloading_date_until ?? null),
     unloadingTimeFrom: row.unloading_time_from,
     unloadingTimeUntil: row.unloading_time_until,
     unloadingCompany: row.unloading_company,
@@ -162,6 +179,7 @@ function fieldsToRow(data: OrderFields): Record<string, unknown> {
   const row: Record<string, unknown> = {
     cargo_type: data.cargoType,
     loading_date: toDateColumn(data.loadingDate),
+    loading_date_until: toUntilColumn(data.loadingDate, data.loadingDateUntil),
     loading_time_from: data.loadingTimeFrom,
     loading_time_until: data.loadingTimeUntil,
     loading_company: data.loadingCompany,
@@ -170,6 +188,7 @@ function fieldsToRow(data: OrderFields): Record<string, unknown> {
     loading_meters: data.loadingMeters,
     reference_number: data.referenceNumber.trim(),
     unloading_date: toDateColumn(data.unloadingDate),
+    unloading_date_until: toUntilColumn(data.unloadingDate, data.unloadingDateUntil),
     unloading_time_from: data.unloadingTimeFrom,
     unloading_time_until: data.unloadingTimeUntil,
     unloading_company: data.unloadingCompany,

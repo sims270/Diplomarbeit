@@ -6,7 +6,7 @@ import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { showConfirm } from '@/lib/alert';
-import { isoToGerman, timestampToGerman } from '@/lib/dateFormat';
+import { formatDateRange, timestampToGerman } from '@/lib/dateFormat';
 import { type DraftKind, deleteDraft, listDrafts, type StoredDraft } from '@/lib/orderDrafts';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -17,6 +17,7 @@ interface DraftFields {
   loadingCompany?: string;
   unloadingCompany?: string;
   loadingDate?: string;
+  loadingDateUntil?: string;
   recipientCompany?: string;
 }
 
@@ -123,7 +124,7 @@ export default function DraftsScreen() {
                   <Text style={styles.route}>{route || t('orderDraft', 'noDetails')}</Text>
                   <Text style={styles.meta}>
                     {[
-                      fields.loadingDate ? isoToGerman(fields.loadingDate) : null,
+                      fields.loadingDate ? formatDateRange(fields.loadingDate, fields.loadingDateUntil) : null,
                       draft.savedAt
                         ? t('orderDraft', 'savedAt').replace('{date}', timestampToGerman(draft.savedAt))
                         : null,

@@ -1,4 +1,4 @@
-import { isoToGerman } from '@/lib/dateFormat';
+import { formatDateRange, isInvalidDateRange } from '@/lib/dateFormat';
 import { escapeHtml, fieldRow, formatTimeWindow, lines } from '@/lib/pdfLayout';
 
 /**
@@ -17,6 +17,8 @@ export interface ExtraStop {
   address: string;
   /** ISO 'YYYY-MM-DD' oder leer. */
   date: string;
+  /** Letzter Tag eines Zeitraums, ISO oder leer = nur "date". */
+  dateUntil: string;
   timeFrom: string;
   timeUntil: string;
 }
@@ -25,6 +27,7 @@ export const emptyStop = (): ExtraStop => ({
   company: '',
   address: '',
   date: '',
+  dateUntil: '',
   timeFrom: '',
   timeUntil: '',
 });
@@ -40,6 +43,7 @@ export function parseStops(value: unknown): ExtraStop[] {
       company: text(item.company),
       address: text(item.address),
       date: text(item.date),
+      dateUntil: text(item.dateUntil),
       timeFrom: text(item.timeFrom),
       timeUntil: text(item.timeUntil),
     }));
@@ -52,11 +56,13 @@ export function cleanStops(stops: ExtraStop[]): ExtraStop[] {
       company: (stop.company ?? '').trim(),
       address: stop.address.trim(),
       date: stop.date.trim(),
+      dateUntil: (stop.dateUntil ?? '').trim(),
       timeFrom: stop.timeFrom.trim(),
       timeUntil: stop.timeUntil.trim(),
     }))
     .filter(
-      (stop) => stop.company || stop.address || stop.date || stop.timeFrom || stop.timeUntil
+      (stop) =>
+        stop.company || stop.address || stop.date || stop.dateUntil || stop.timeFrom || stop.timeUntil
     );
 }
 
@@ -65,9 +71,9 @@ export function companyOf(stop: ExtraStop, firstCompany: string): string {
   return (stop.company ?? '').trim() || firstCompany.trim();
 }
 
-/** Termin wie bei der ersten Stelle: "01.12.2026, von 08:00 bis 10:00 Uhr". */
+/** Termin wie bei der ersten Stelle: "01.12.–02.12.2026, von 08:00 bis 10:00 Uhr". */
 export function formatStopTermin(stop: ExtraStop): string {
-  const date = stop.date ? isoToGerman(stop.date) : '';
+  const date = formatDateRange(stop.date, stop.dateUntil);
   const window = formatTimeWindow(stop.timeFrom, stop.timeUntil);
   return [date, window].filter(Boolean).join(', ');
 }
@@ -98,4 +104,26 @@ export function extraStopsPdfRows(
       );
     })
     .join('\n');
+}
+
+/**
+ * Liegt irgendwo im Auftrag "bis" vor dem ersten Tag — bei der ersten Lade-
+ * oder Entladestelle oder einer weiteren? Dann speichern die Formulare nicht
+ * (die Datenbank würde es bei der ersten Stelle ohnehin ablehnen).
+ */
+export function hasInvalidDateRange(order: {
+  loadingDate: string;
+  loadingDateUntil?: string;
+  unloadingDate: string;
+  unloadingDateUntil?: string;
+  extraLoadingStops: ExtraStop[];
+  extraUnloadingStops: ExtraStop[];
+}): boolean {
+  return (
+    isInvalidDateRange(order.loadingDate, order.loadingDateUntil) ||
+    isInvalidDateRange(order.unloadingDate, order.unloadingDateUntil) ||
+    [...order.extraLoadingStops, ...order.extraUnloadingStops].some((stop) =>
+      isInvalidDateRange(stop.date, stop.dateUntil)
+    )
+  );
 }

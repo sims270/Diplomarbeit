@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { DateField } from '@/components/DateField';
+import { DateRangeField } from '@/components/DateRangeField';
 import { TimeField } from '@/components/TimeField';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Spacing, Typography } from '@/constants/theme';
@@ -75,9 +75,11 @@ export function ExtraStopsEditor({
             </FluidPressable>
           </View>
           <Text style={styles.hint}>{t('extraStops', 'sameCompany')}</Text>
-          <DateField
-            value={stop.date}
-            onChange={update(index, 'date')}
+          <DateRangeField
+            from={stop.date}
+            until={stop.dateUntil}
+            onChangeFrom={update(index, 'date')}
+            onChangeUntil={update(index, 'dateUntil')}
             placeholder={t('extraStops', 'dateLabel')}
           />
           <View style={styles.timeRow}>

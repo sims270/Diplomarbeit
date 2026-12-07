@@ -9,7 +9,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { listDrafts } from '@/lib/orderDrafts';
 import { matchesSearch, parseSearch } from '@/lib/orderSearch';
 import { OrderSearchField } from '@/components/OrderSearchField';
-import { isoToGerman } from '@/lib/dateFormat';
+import { formatDateRange } from '@/lib/dateFormat';
 import { currentMonth } from '@/lib/month';
 import { ALL_PERIOD, isOrderInPeriod } from '@/lib/orderPeriod';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -70,7 +70,7 @@ export default function ExternalOrdersListScreen() {
     o.driverName,
     o.vehicleType,
     o.notes,
-  ])(o), [o.loadingDate, o.unloadingDate])
+  ])(o), [o.loadingDate, o.loadingDateUntil, o.unloadingDate, o.unloadingDateUntil])
       ),
     [orders, period, isSearching, searchWords]
   );
@@ -182,7 +182,7 @@ export default function ExternalOrdersListScreen() {
                 </Text>
                 {item.loadingDate ? (
                   <Text style={styles.date}>
-                    {t('chefExternalOrdersList', 'loadingOn')} {isoToGerman(item.loadingDate)}
+                    {t('chefExternalOrdersList', 'loadingOn')} {formatDateRange(item.loadingDate, item.loadingDateUntil)}
                   </Text>
                 ) : null}
               </FluidPressable>

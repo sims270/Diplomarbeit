@@ -11,7 +11,9 @@ import {
   externalOrderTileStatus,
   getAllExternalOrders,
 } from '@/app/services/externalOrderService';
+import { getBilledOrderIds } from '@/app/services/invoiceService';
 import { assignOrderToDriver, getAllOrders, type Order } from '@/app/services/orderService';
+import { SecondaryBadge } from '@/components/SecondaryBadge';
 import { BlurSurface } from '@/components/fluid/BlurSurface';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
@@ -23,7 +25,7 @@ import { listDrafts } from '@/lib/orderDrafts';
 import { matchesSearch, parseSearch } from '@/lib/orderSearch';
 import { OrderSearchField } from '@/components/OrderSearchField';
 import { showAlert } from '@/lib/alert';
-import { isoToGerman, timestampToGermanDate } from '@/lib/dateFormat';
+import { formatDateRange, timestampToGermanDate } from '@/lib/dateFormat';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { currentMonth } from '@/lib/month';
@@ -60,6 +62,8 @@ export default function OrdersListScreen() {
   const [loadError, setLoadError] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [accesses, setAccesses] = useState<ExternalAccess[]>([]);
+  // Verrechnete Aufträge (Rechnung oder Gutschrift) für das zweite Abzeichen.
+  const [billedIds, setBilledIds] = useState<Set<string>>(new Set());
   const [selectedOrder, setSelectedOrder] = useState<Order | ExternalOrder | null>(null);
   const [selectedDriver, setSelectedDriver] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -100,7 +104,7 @@ export default function OrdersListScreen() {
           o.clientCompany,
           drivers.find((d) => d.id === o.assignedTo)?.username,
         ],
-        [o.loadingDate, o.unloadingDate]
+        [o.loadingDate, o.loadingDateUntil, o.unloadingDate, o.unloadingDateUntil]
       );
     const externalMatches = (o: ExternalOrder) =>
       matchesSearch(searchWords, ((o: ExternalOrder) =>
@@ -121,7 +125,7 @@ export default function OrdersListScreen() {
     o.driverName,
     o.vehicleType,
     o.notes,
-  ])(o), [o.loadingDate, o.unloadingDate]);
+  ])(o), [o.loadingDate, o.loadingDateUntil, o.unloadingDate, o.unloadingDateUntil]);
 
     const own = orders.filter(
       (o) =>
@@ -138,12 +142,15 @@ export default function OrdersListScreen() {
   const loadOrders = useCallback(async () => {
     setLoadError(false);
     try {
-      const [own, external] = await Promise.all([
+      const [own, external, billed] = await Promise.all([
         getAllOrders(),
         showsExternalOrders ? getAllExternalOrders() : Promise.resolve([]),
+        // Fehlt das, fehlt nur das Abzeichen — die Liste lädt trotzdem.
+        getBilledOrderIds().catch(() => new Set<string>()),
       ]);
       setOrders(own);
       setExternalOrders(external);
+      setBilledIds(billed);
     } catch {
       setLoadError(true);
     } finally {
@@ -190,6 +197,24 @@ export default function OrdersListScreen() {
   const handleRefresh = () => {
     setIsRefreshing(true);
     loadOrders();
+  };
+
+  // Zweites Abzeichen neben dem Status: verrechnet (Rechnung oder Gutschrift)
+  // und bei Fremdaufträgen "angenommen", solange sie noch offen sind.
+  const extraBadges = (item: Order | ExternalOrder) => {
+    const accepted =
+      'recipientCompany' in item &&
+      item.status !== 'completed' &&
+      !!item.assignedExternalUserId &&
+      !!item.confirmedAt;
+    const billed = billedIds.has(item.id);
+    if (!accepted && !billed) return null;
+    return (
+      <>
+        {accepted && <SecondaryBadge tone="accepted" label={`✓ ${t('chefOrdersList', 'badgeAccepted')}`} />}
+        {billed && <SecondaryBadge tone="billed" label={`€ ${t('chefOrdersList', 'badgeBilled')}`} />}
+      </>
+    );
   };
 
   const getStatusColor = (status: string) => {
@@ -387,13 +412,14 @@ export default function OrdersListScreen() {
                       {getStatusText(externalOrderTileStatus(item))}
                     </Text>
                   </View>
+                  {extraBadges(item)}
                 </View>
                 <Text style={styles.route}>
                   {(item.loadingCompany || '—')} → {(item.unloadingCompany || '—')}
                 </Text>
                 {item.loadingDate ? (
                   <Text style={styles.date}>
-                    {t('chefOrdersList', 'loadingOn')} {isoToGerman(item.loadingDate)}
+                    {t('chefOrdersList', 'loadingOn')} {formatDateRange(item.loadingDate, item.loadingDateUntil)}
                   </Text>
                 ) : null}
                 {item.completedAt ? (
@@ -424,13 +450,14 @@ export default function OrdersListScreen() {
                   <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
                     <Text style={styles.statusBadgeText}>{getStatusText(item.status)}</Text>
                   </View>
+                  {extraBadges(item)}
                 </View>
                 <Text style={styles.route}>
                   {(item.loadingCompany || '—')} → {(item.unloadingCompany || '—')}
                 </Text>
                 {item.loadingDate ? (
                   <Text style={styles.date}>
-                    {t('chefOrdersList', 'loadingOn')} {isoToGerman(item.loadingDate)}
+                    {t('chefOrdersList', 'loadingOn')} {formatDateRange(item.loadingDate, item.loadingDateUntil)}
                   </Text>
                 ) : null}
                 {item.completedAt ? (
@@ -634,7 +661,7 @@ const createStyles = (theme: AppTheme) => {
     },
     orderCardHeader: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
+      flexWrap: 'wrap',
       alignItems: 'center',
       gap: Spacing.xs,
       marginBottom: Spacing.xs,
@@ -642,6 +669,8 @@ const createStyles = (theme: AppTheme) => {
     orderNr: {
       ...Typography.headline,
       color: c.text,
+      // Schiebt Status und zweites Abzeichen nach rechts.
+      flexGrow: 1,
     },
     statusBadge: u.badge,
     statusBadgeText: u.badgeText,

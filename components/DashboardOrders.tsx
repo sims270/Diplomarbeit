@@ -6,11 +6,12 @@ import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
-import { dateToIso, isoToGerman } from '@/lib/dateFormat';
+import { dateToIso, formatDateRange } from '@/lib/dateFormat';
 import { isOrderInPeriod, TODAY_PERIOD } from '@/lib/orderPeriod';
 import { type ExternalOrder, externalOrderTileStatus } from '@/app/services/externalOrderService';
 import type { Order } from '@/app/services/orderService';
 import type { Driver } from '@/app/services/driverService';
+import { SecondaryBadge } from '@/components/SecondaryBadge';
 
 // Ein ganzes Jahr kann sehr lang werden. Das Dashboard zeigt die Aufträge
 // deshalb in Etappen, statt alle Zeilen auf einmal aufzubauen.
@@ -22,6 +23,8 @@ interface DashboardOrdersProps {
   drivers: Driver[];
   /** Siehe lib/orderPeriod.ts */
   period: string;
+  /** Verrechnete Aufträge (Rechnung oder Gutschrift), für das zweite Abzeichen. */
+  billedIds?: Set<string>;
 }
 
 interface Row {
@@ -31,6 +34,9 @@ interface Row {
   route: string;
   status: string;
   assignee: string;
+  /** Fremdauftrag, vom Fremdfahrer bestätigt und noch offen. */
+  accepted: boolean;
+  billed: boolean;
   /** Erste Zeile links: die Uhrzeit (heute) oder das Datum. */
   primary: string;
   /** Zweite Zeile links: Laden/Entladen (heute) oder die Uhrzeit. */
@@ -49,7 +55,13 @@ function timeRange(from: string, until: string): string {
  * Fremdaufträge wie auf den Kacheln darüber. Heute nach Uhrzeit sortiert,
  * sonst die neuesten zuerst. Stornierte zählen nicht.
  */
-export function DashboardOrders({ orders, externalOrders, drivers, period }: DashboardOrdersProps) {
+export function DashboardOrders({
+  orders,
+  externalOrders,
+  drivers,
+  period,
+  billedIds,
+}: DashboardOrdersProps) {
   const styles = useThemedStyles(createStyles);
   const { t } = useTranslation();
   const router = useRouter();
@@ -65,8 +77,11 @@ export function DashboardOrders({ orders, externalOrders, drivers, period }: Das
       status: string,
       assignee: string
     ): Row => {
-      const loading = order.loadingDate === today;
-      const unloading = order.unloadingDate === today;
+      // Bei einem Zeitraum zählt jeder Tag darin als "heute laden/entladen".
+      const covers = (from: string, until: string) =>
+        !!from && from <= today && today <= (until || from);
+      const loading = covers(order.loadingDate, order.loadingDateUntil);
+      const unloading = covers(order.unloadingDate, order.unloadingDateUntil);
       const usesUnloading = isToday ? !loading : !order.loadingDate;
       const time = usesUnloading
         ? timeRange(order.unloadingTimeFrom, order.unloadingTimeUntil)
@@ -86,7 +101,19 @@ export function DashboardOrders({ orders, externalOrders, drivers, period }: Das
         route: `${order.loadingCompany || '—'} → ${order.unloadingCompany || '—'}`,
         status,
         assignee,
-        primary: isToday ? time || '—' : date ? isoToGerman(date) : '—',
+        accepted:
+          external &&
+          status !== 'completed' &&
+          !!(order as ExternalOrder).assignedExternalUserId &&
+          !!(order as ExternalOrder).confirmedAt,
+        billed: billedIds?.has(order.id) ?? false,
+        primary: isToday
+          ? time || '—'
+          : order.loadingDate
+            ? formatDateRange(order.loadingDate, order.loadingDateUntil)
+            : date
+              ? formatDateRange(order.unloadingDate, order.unloadingDateUntil)
+              : '—',
         secondary: isToday ? kind : time,
         sortDate: date,
         sortTime: time,
@@ -122,7 +149,7 @@ export function DashboardOrders({ orders, externalOrders, drivers, period }: Das
         ? (a.sortTime || '99').localeCompare(b.sortTime || '99')
         : b.sortDate.localeCompare(a.sortDate) || a.sortTime.localeCompare(b.sortTime)
     );
-  }, [orders, externalOrders, drivers, period, t]);
+  }, [orders, externalOrders, drivers, period, billedIds, t]);
 
   const statusInfo = (status: string): { color: string; label: string } => {
     switch (status) {
@@ -176,8 +203,14 @@ export function DashboardOrders({ orders, externalOrders, drivers, period }: Das
                 Nr. {row.orderNr} · {row.assignee}
               </Text>
             </View>
-            <View style={[styles.statusBadge, { backgroundColor: status.color }]}>
-              <Text style={styles.statusText}>{status.label}</Text>
+            <View style={styles.badgeColumn}>
+              <View style={[styles.statusBadge, { backgroundColor: status.color }]}>
+                <Text style={styles.statusText}>{status.label}</Text>
+              </View>
+              {row.accepted && (
+                <SecondaryBadge tone="accepted" label={`✓ ${t('chefOrdersList', 'badgeAccepted')}`} />
+              )}
+              {row.billed && <SecondaryBadge tone="billed" label={`€ ${t('chefOrdersList', 'badgeBilled')}`} />}
             </View>
           </FluidPressable>
         );
@@ -249,6 +282,8 @@ const createStyles = (theme: AppTheme) => {
       color: c.textSecondary,
       marginTop: 2,
     },
+    // Status oben, darunter bei Bedarf "Angenommen" / "Verrechnet".
+    badgeColumn: { alignItems: 'flex-end', gap: 4 },
     statusBadge: {
       paddingHorizontal: Spacing.sm,
       paddingVertical: 3,

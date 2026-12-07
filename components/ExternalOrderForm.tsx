@@ -14,7 +14,7 @@ import {
 } from '@/app/services/siteCompanyService';
 import { addUnloadingCompanyIfNew, getUnloadingCompanies } from '@/app/services/unloadingCompanyService';
 import { CreditNoteCheckbox } from '@/components/CreditNoteCheckbox';
-import { DateField } from '@/components/DateField';
+import { DateRangeField } from '@/components/DateRangeField';
 import { ExtraStopsEditor } from '@/components/ExtraStopsEditor';
 import { NewCompanyModal } from '@/components/NewCompanyModal';
 import { TimeField } from '@/components/TimeField';
@@ -27,7 +27,7 @@ import { EuroAmountInput } from '@/components/EuroAmountInput';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert } from '@/lib/alert';
-import { cleanStops } from '@/lib/extraStops';
+import { cleanStops, hasInvalidDateRange } from '@/lib/extraStops';
 import { formatEuro, PAYMENT_TERMS_OPTIONS, VEHICLE_TYPE_OPTIONS } from '@/lib/transportauftragPdf';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
@@ -55,6 +55,7 @@ const emptyFields: ExternalOrderFields = {
   recipientAddress: '',
   recipientContact: '',
   loadingDate: '',
+  loadingDateUntil: '',
   loadingTimeFrom: '',
   loadingTimeUntil: '',
   loadingCompany: '',
@@ -63,6 +64,7 @@ const emptyFields: ExternalOrderFields = {
   cargoDescription: '',
   loadingMeters: '',
   unloadingDate: '',
+  unloadingDateUntil: '',
   unloadingTimeFrom: '',
   unloadingTimeUntil: '',
   unloadingCompany: '',
@@ -319,15 +321,13 @@ export function ExternalOrderForm({
     !pickerOptions.some((option) => option.name.toLowerCase() === typedClient.toLowerCase());
 
   const handleSubmit = async () => {
-    const {
-      recipientCompany, loadingDate, loadingCompany, loadingAddress,
-      unloadingDate, unloadingCompany, unloadingAddress, cargoDescription, vehicleType,
-    } = form;
+    const { loadingCompany, loadingAddress, unloadingCompany, unloadingAddress } = form;
 
+    // Pflicht sind nur Firma und Adresse der Lade- und Entladestelle, wie beim
+    // eigenen Auftrag. Frachtführer, Datum, Ladegut usw. dürfen fehlen.
     if (
-      !recipientCompany.trim() || !loadingDate.trim() || !loadingCompany.trim() || !loadingAddress.trim() ||
-      !unloadingDate.trim() || !unloadingCompany.trim() || !unloadingAddress.trim() || !cargoDescription.trim() ||
-      !vehicleType.trim()
+      !loadingCompany.trim() || !loadingAddress.trim() ||
+      !unloadingCompany.trim() || !unloadingAddress.trim()
     ) {
       showAlert(t('common', 'error'), t('chefExternalOrder', 'alertFillFields'));
       return;
@@ -335,6 +335,11 @@ export function ExternalOrderForm({
 
     // Weitere Stellen: ganz leere fallen beim Speichern weg, angefangene
     // brauchen eine Adresse — ohne weiß der Fahrer nicht, wohin.
+    if (hasInvalidDateRange(form)) {
+      showAlert(t('common', 'error'), t('dateRange', 'alertInvalid'));
+      return;
+    }
+
     const extraStops = [...cleanStops(form.extraLoadingStops), ...cleanStops(form.extraUnloadingStops)];
     if (extraStops.some((stop) => !stop.address)) {
       showAlert(t('common', 'error'), t('extraStops', 'alertAddressMissing'));
@@ -443,9 +448,11 @@ export function ExternalOrderForm({
       <View style={styles.pair}>
         <View style={styles.pairItem}>
           <Text style={styles.sectionTitle}>{t('chefExternalOrder', 'loadingSection')}</Text>
-          <DateField
-            value={form.loadingDate}
-            onChange={set('loadingDate')}
+          <DateRangeField
+            from={form.loadingDate}
+            until={form.loadingDateUntil}
+            onChangeFrom={set('loadingDate')}
+            onChangeUntil={set('loadingDateUntil')}
             placeholder={t('chefExternalOrder', 'dateLabel')}
           />
           <View style={styles.timeRow}>
@@ -522,9 +529,11 @@ export function ExternalOrderForm({
         </View>
         <View style={styles.pairItem}>
       <Text style={styles.sectionTitle}>{t('chefExternalOrder', 'unloadingSection')}</Text>
-      <DateField
-        value={form.unloadingDate}
-        onChange={set('unloadingDate')}
+      <DateRangeField
+        from={form.unloadingDate}
+        until={form.unloadingDateUntil}
+        onChangeFrom={set('unloadingDate')}
+        onChangeUntil={set('unloadingDateUntil')}
         placeholder={t('chefExternalOrder', 'dateLabel')}
       />
       <View style={styles.timeRow}>

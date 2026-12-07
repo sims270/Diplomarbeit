@@ -19,6 +19,8 @@ export interface ExternalDriverOrder {
   updatedAt: string;
 
   loadingDate: string;
+  /** Letzter Ladetag bei einem Zeitraum, sonst leer. */
+  loadingDateUntil: string;
   loadingTimeFrom: string;
   loadingTimeUntil: string;
   loadingCompany: string;
@@ -28,6 +30,8 @@ export interface ExternalDriverOrder {
   loadingMeters: string;
 
   unloadingDate: string;
+  /** Letzter Entladetag bei einem Zeitraum, sonst leer. */
+  unloadingDateUntil: string;
   unloadingTimeFrom: string;
   unloadingTimeUntil: string;
   unloadingCompany: string;
@@ -84,6 +88,7 @@ function rowToOrder(row: any): ExternalDriverOrder {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     loadingDate: row.loading_date ?? '',
+    loadingDateUntil: row.loading_date_until ?? '',
     loadingTimeFrom: row.loading_time_from ?? '',
     loadingTimeUntil: row.loading_time_until ?? '',
     loadingCompany: row.loading_company ?? '',
@@ -92,6 +97,7 @@ function rowToOrder(row: any): ExternalDriverOrder {
     cargoDescription: row.cargo_description ?? '',
     loadingMeters: row.loading_meters ?? '',
     unloadingDate: row.unloading_date ?? '',
+    unloadingDateUntil: row.unloading_date_until ?? '',
     unloadingTimeFrom: row.unloading_time_from ?? '',
     unloadingTimeUntil: row.unloading_time_until ?? '',
     unloadingCompany: row.unloading_company ?? '',

@@ -10,7 +10,7 @@ import { uiStyles } from '@/constants/ui-styles';
 import { useAuth } from '@/app/context/AuthContext';
 import { getOrdersByDriver, Order } from '@/app/services/orderService';
 import { useTranslation } from '@/hooks/use-translation';
-import { isoToGerman } from '@/lib/dateFormat';
+import { formatDateRange } from '@/lib/dateFormat';
 import { formatTimeWindow } from '@/lib/pdfLayout';
 import { currentYear, YearPicker } from '@/components/YearPicker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -111,10 +111,11 @@ export default function DriverDashboardScreen() {
     return statusMap[status] || status;
   };
 
-  const formatDateTime = (date: string, from: string, until: string) => {
+  const formatDateTime = (date: string, dateUntil: string, from: string, until: string) => {
     if (!date) return '—';
     const window = formatTimeWindow(from, until);
-    return window ? `${isoToGerman(date)}, ${window}` : isoToGerman(date);
+    const day = formatDateRange(date, dateUntil);
+    return window ? `${day}, ${window}` : day;
   };
 
   if (isLoading) {
@@ -213,7 +214,7 @@ export default function DriverDashboardScreen() {
                       {item.loadingCompany || '—'}{item.loadingAddress ? `, ${item.loadingAddress}` : ''}
                     </Text>
                     <Text style={styles.timeText}>
-                      {formatDateTime(item.loadingDate, item.loadingTimeFrom, item.loadingTimeUntil)}
+                      {formatDateTime(item.loadingDate, item.loadingDateUntil, item.loadingTimeFrom, item.loadingTimeUntil)}
                     </Text>
                     <ExtraStopLines
                       stops={item.extraLoadingStops}
@@ -230,7 +231,7 @@ export default function DriverDashboardScreen() {
                       {item.unloadingCompany || '—'}{item.unloadingAddress ? `, ${item.unloadingAddress}` : ''}
                     </Text>
                     <Text style={styles.timeText}>
-                      {formatDateTime(item.unloadingDate, item.unloadingTimeFrom, item.unloadingTimeUntil)}
+                      {formatDateTime(item.unloadingDate, item.unloadingDateUntil, item.unloadingTimeFrom, item.unloadingTimeUntil)}
                     </Text>
                     <ExtraStopLines
                       stops={item.extraUnloadingStops}
