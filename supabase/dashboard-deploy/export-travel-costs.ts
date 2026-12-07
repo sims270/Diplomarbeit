@@ -215,6 +215,26 @@ function validateTravelCostInput(input: {
   return null;
 }
 
+/**
+ * Das Land aus travel_cost_rates, das im eingetippten Text gemeint ist. Der
+ * Fahrer schreibt oft den Ort dazu ("Frankreich, 25640 Champoux"); erkannt
+ * wird das Land am Anfang des Texts. Bei mehreren Treffern gewinnt der
+ * längste Name. null, wenn kein Land mit Satz passt.
+ */
+function matchRateCountry(entered: string, rates: TravelCostRate[]): string | null {
+  const text = entered.trim().toLowerCase();
+  let best: string | null = null;
+  for (const rate of rates) {
+    const name = rate.country.trim().toLowerCase();
+    if (!name || !text.startsWith(name)) continue;
+    // "Frankreich," passt, "Frankreichs…" nicht: danach darf kein Buchstabe folgen.
+    const next = text.charAt(name.length);
+    if (next && next.toLowerCase() !== next.toUpperCase()) continue;
+    if (!best || name.length > best.length) best = rate.country.trim();
+  }
+  return best;
+}
+
 function endsAtMidnight(from: string | null, until: string | null): boolean {
   const minutes = segmentMinutes(from, until);
   const end = parseTime(until);
@@ -259,9 +279,11 @@ function calculateTravelCosts(
   for (const [day, dayEntries] of byDay) {
     // Der neueste Satz des Landes, der an diesem Tag schon galt.
     const rateOf = (country: string) => {
+      const matched = matchRateCountry(country, rates)?.toLowerCase();
+      if (!matched) return null;
       let best: TravelCostRate | null = null;
       for (const rate of rates) {
-        if (rate.country.trim().toLowerCase() !== country.trim().toLowerCase()) continue;
+        if (rate.country.trim().toLowerCase() !== matched) continue;
         if (rate.validFrom > day) continue;
         if (!best || rate.validFrom > best.validFrom) best = rate;
       }
@@ -279,7 +301,8 @@ function calculateTravelCosts(
       inlandMinutes += segmentMinutes(entry.inlandFrom, entry.inlandUntil) ?? 0;
       const abroad = segmentMinutes(entry.abroadFrom, entry.abroadUntil);
       if (abroad !== null) {
-        const country = entry.country.trim() || '?';
+        // Nach erkanntem Land zusammenzählen, egal welcher Ort dabeisteht.
+        const country = matchRateCountry(entry.country, rates) ?? (entry.country.trim() || '?');
         abroadMinutes.set(country, (abroadMinutes.get(country) ?? 0) + abroad);
       }
     }

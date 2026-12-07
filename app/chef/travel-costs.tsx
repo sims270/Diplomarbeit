@@ -25,6 +25,7 @@ import { isoToGerman } from '@/lib/dateFormat';
 import { currentMonth } from '@/lib/month';
 import {
   calculateTravelCosts,
+  matchRateCountry,
   normalizeTime,
   sortEntriesOfDay,
   type TravelCostAmounts,
@@ -343,6 +344,9 @@ export default function ChefTravelCostsScreen() {
                           .filter(Boolean)
                           .join(' · ')}
                       </Text>
+                      {Boolean(entry.abroadFrom) && !matchRateCountry(entry.country, rates) && (
+                        <Text style={styles.warningText}>{t('travelCosts', 'unknownCountry')}</Text>
+                      )}
                       {amounts.length > 0 && (
                         <Text style={styles.entryAmounts}>
                           {amounts.map((key) => {
@@ -513,6 +517,7 @@ const createStyles = (theme: AppTheme) => {
     entryTimes: { ...Typography.footnote, color: c.textSecondary, fontVariant: ['tabular-nums'] },
     entryAmounts: { ...Typography.footnote, color: c.text, fontVariant: ['tabular-nums'] },
     overrideText: { color: c.tint, fontWeight: '600' },
+    warningText: { ...Typography.footnote, color: c.tint, fontWeight: '600' },
     modalOverlay: u.modalOverlay,
     modalSheet: { ...u.modalSheet, maxHeight: '90%' },
     modalHeader: u.modalHeader,
