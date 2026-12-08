@@ -90,6 +90,50 @@ Datei: `supabase/migrations/<zeitstempel>_create_gps_tracking.sql`
 - Fahrt starten/beenden macht der Fahrer weiter **im Browser** per Button (kein GPS vom Handy nötig).
 - Chef-Seite zum Zuordnen Tracker ↔ LKW (unter `app/chef/vehicles/[id]`).
 
+### Kosten Weg B (grobe Schätzung, Stand Dezember 2026)
+Software-Lizenzen fallen nicht an (Traccar ist Open Source). Preise gemischt netto/brutto, in
+Österreich kommen 20 % USt. dazu; vor dem Kauf aktuelle Preise prüfen.
+
+**Einmalig pro LKW**
+
+| Posten | ca. Preis | Anmerkung |
+|---|---|---|
+| GPS-Tracker Teltonika FMC130 (4G) | 45–60 € netto | manche Händler bis 75–95 € |
+| Kabel, Sicherung, Halterung | ca. 10 € | Schätzung |
+| IoT-SIM 1NCE (10 Jahre, 500 MB) | 12 € | einmalig, nur für Firmen |
+| Einbau Werkstatt (Plus, Masse, Zündung) | ca. 60–150 € | Schätzung 0,5–1 Std.; bei der Werkstatt anfragen |
+| **Summe pro LKW** | **ca. 130–230 €** | |
+
+500 MB reichen voraussichtlich mehrere Jahre (ca. 5–10 MB/Monat bei einer Position alle 30 s,
+nur bei Zündung an).
+
+**Laufend (für alle LKW zusammen)**
+
+| Posten | ca. Preis/Monat | Anmerkung |
+|---|---|---|
+| Kleiner Server für Traccar (z. B. Hetzner) | ca. 5–8 € | Preise 2026 geändert, aktuell prüfen |
+| Supabase | 0 € oder ca. 23 € | Free-Tier hat 500 MB Datenbank; bei ca. 10 LKW und 90 Tagen Aufbewahrung grob 150–250 MB Positionen → evtl. Pro-Tarif (25 USD) nötig oder seltener speichern |
+| SIM | 0 € | für 10 Jahre bezahlt |
+| **Summe** | **ca. 6–31 €** | |
+
+**Beispiel-Flotten**
+
+| | 5 LKW | 10 LKW | 20 LKW |
+|---|---|---|---|
+| Einmalig | ca. 650–1.150 € | ca. 1.300–2.300 € | ca. 2.600–4.600 € |
+| Laufend/Monat | ca. 6–31 € | ca. 6–31 € | ca. 8–31 € |
+
+Zum Vergleich: Fertige Telematik-Anbieter liegen meist bei ca. 10–40 € pro LKW und Monat
+(10 LKW ≈ 100–400 €/Monat). Dafür betreibt man bei der eigenen Lösung Server und Updates selbst;
+die eigene Entwicklungszeit ist nicht eingerechnet.
+
+**Empfehlung:** Zuerst **ein** Testgerät mit SIM (ca. 70 € + Einbau) in einen LKW einbauen und die
+ganze Kette im Test-Projekt prüfen, bevor die Flotte ausgerüstet wird.
+
+Quellen (abgerufen Dezember 2026): Händlerpreise FMC130 (industry-electronics.com, voelkner.de,
+iot-shop.de, kiloelectronics.com), 1nce.com/preise, bitdoze.com und hetzner.com (Server-Preise),
+homeandsmart.de (Einbaukosten Pkw als Anhaltspunkt).
+
 ## Schritt 4 – Sendungsverfolgung
 - Chef erzeugt beim Auftrag einen Link (`tracking_links`), gültig bis Auftragsende.
 - Öffentliche Seite `app/track/[token].tsx` (ohne Login) ruft Edge Function `tracking-public` auf,
