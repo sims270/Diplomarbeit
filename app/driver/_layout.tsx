@@ -7,11 +7,13 @@ import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useTranslation } from "@/hooks/use-translation";
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const palette = Colors[colorScheme ?? "light"];
   const { user, isLoading } = useAuth();
+  const { t } = useTranslation();
 
   if (!isLoading && !user) {
     return <Redirect href="/login" />;
@@ -50,7 +52,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Dashboard",
+          title: t("driverTabs", "dashboard"),
           tabBarIcon: ({ color }) => (
             <IconSymbol size={28} name="square.grid.2x2" color={color} />
           ),
@@ -59,7 +61,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="tankliste"
         options={{
-          title: "Tankliste",
+          title: t("driverTabs", "fuelLog"),
           tabBarIcon: ({ color }) => (
             <IconSymbol size={28} name="fuelpump.fill" color={color} />
           ),
@@ -68,7 +70,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="reisekosten"
         options={{
-          title: "Reisekosten",
+          title: t("driverTabs", "travelCosts"),
           tabBarIcon: ({ color }) => (
             <IconSymbol size={28} name="eurosign.circle.fill" color={color} />
           ),
@@ -78,7 +80,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: "Profil",
+          title: t("driverTabs", "profile"),
           tabBarIcon: ({ color }) => (
             <IconSymbol size={28} name="person.fill" color={color} />
           ),

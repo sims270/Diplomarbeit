@@ -14,7 +14,8 @@ import { describeSavedPdf } from '@/lib/orderPdfFile';
 import { exportOwnOrderPdf } from '@/lib/ownOrderExport';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { FormScrollView } from '@/components/FormScrollView';
 
 /** Womit das Formular startet und unter welchem Schlüssel es sich merkt. */
 interface StartValues {
@@ -109,7 +110,7 @@ export default function NewOrderScreen() {
     <View style={styles.container}>
       <Header title="TRANSLOG PRO" subtitle={t('chefOwnOrder', 'headerSubtitle')} code="CH" />
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
+      <FormScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
         <FluidPressable onPress={() => router.back()} style={styles.backButton}>
           <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
         </FluidPressable>
@@ -136,7 +137,7 @@ export default function NewOrderScreen() {
             />
           </>
         )}
-      </ScrollView>
+      </FormScrollView>
     </View>
   );
 }

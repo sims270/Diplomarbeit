@@ -5,19 +5,29 @@ import { Radius, shadow, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 
 export interface StatusCardProps {
-  count: number;
+  /** Zahl, oder "–", wenn sie nicht geladen werden konnte. */
+  count: number | string;
   label: string;
   color: string;
   /** Macht die Kachel antippbar — ohne bleibt sie reine Anzeige. */
   onPress?: () => void;
+  /** Aufteilung klein unter dem Titel, z. B. "5 eigen" / "2 fremd" (Chef-Dashboard). */
+  split?: { own: string; external: string };
 }
 
-export function StatusCard({ count, label, color, onPress }: StatusCardProps) {
+export function StatusCard({ count, label, color, onPress, split }: StatusCardProps) {
   const styles = useThemedStyles(createStyles);
   const content = (
     <>
       <Text style={styles.count}>{count}</Text>
       <Text style={styles.label}>{label}</Text>
+      {split && (
+        // Untereinander statt nebeneinander: passt auch in die schmale Kachel am Handy.
+        <View style={styles.split}>
+          <Text style={styles.splitText}>{split.own}</Text>
+          <Text style={styles.splitText}>{split.external}</Text>
+        </View>
+      )}
     </>
   );
 
@@ -61,5 +71,18 @@ const createStyles = ({ c, scheme }: AppTheme) =>
       textTransform: 'uppercase',
       letterSpacing: 0.4,
       textAlign: 'center',
+    },
+    split: {
+      marginTop: Spacing.xs,
+      paddingTop: Spacing.xs,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.separator,
+      alignSelf: 'stretch',
+      alignItems: 'center',
+    },
+    splitText: {
+      ...Typography.caption1,
+      color: c.textSecondary,
+      fontVariant: ['tabular-nums'],
     },
   });

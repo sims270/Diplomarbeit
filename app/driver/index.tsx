@@ -1,5 +1,5 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { ActivityIndicator, StyleSheet, ScrollView, View, Text, FlatList } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
 import { StatusCard } from '@/components/status-card';
@@ -24,6 +24,10 @@ export default function DriverDashboardScreen() {
   const router = useRouter();
   const [assignedOrders, setAssignedOrders] = useState<Order[]>([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
+  // Ein Ladefehler soll nicht wie "keine Aufträge" aussehen, sonst glaubt
+  // der Fahrer, er hätte nichts zu tun.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Offene Aufträge stehen immer alle da, egal mit welchem Datum: Nach Monat
   // oder Jahr getrennt ginge ein Auftrag für den 1. am Monatsende leicht
@@ -62,17 +66,30 @@ export default function DriverDashboardScreen() {
   // erscheinen erst nach Tippen auf die Kachel "Erledigt".
   const visibleOrders = statusFilter === 'completed' ? completedOrders : openOrders;
 
-  const loadDriverOrders = useCallback(async () => {
-    if (!user?.id) return;
-    setIsLoadingOrders(true);
-    try {
-      setAssignedOrders(await getOrdersByDriver(user.id));
-    } catch {
-      setAssignedOrders([]);
-    } finally {
-      setIsLoadingOrders(false);
-    }
-  }, [user?.id]);
+  // silent: Beim Herunterziehen dreht nur der Kreisel oben, die Liste
+  // bleibt stehen statt kurz einem Ladekreisel zu weichen.
+  const loadDriverOrders = useCallback(
+    async (silent = false) => {
+      if (!user?.id) return;
+      if (!silent) setIsLoadingOrders(true);
+      try {
+        setAssignedOrders(await getOrdersByDriver(user.id));
+        setLoadFailed(false);
+      } catch {
+        setAssignedOrders([]);
+        setLoadFailed(true);
+      } finally {
+        setIsLoadingOrders(false);
+      }
+    },
+    [user?.id]
+  );
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    await loadDriverOrders(true);
+    setIsRefreshing(false);
+  };
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -138,7 +155,13 @@ export default function DriverDashboardScreen() {
         code={user?.username?.[0]?.toUpperCase() || 'U'}
       />
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={c.tint} />
+        }
+      >
         <View style={styles.section}>
           <View style={styles.statusContainer}>
             <StatusCard
@@ -171,6 +194,13 @@ export default function DriverDashboardScreen() {
 
           {isLoadingOrders ? (
             <ActivityIndicator style={styles.loading} color={c.tint} />
+          ) : loadFailed ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.errorTitle}>{t('driverDashboard', 'loadFailed')}</Text>
+              <FluidPressable style={styles.retryButton} onPress={() => loadDriverOrders()}>
+                <Text style={styles.retryButtonText}>{t('common', 'retry')}</Text>
+              </FluidPressable>
+            </View>
           ) : visibleOrders.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyStateText}>{t('driverDashboard', 'emptyOrders')}</Text>
@@ -307,6 +337,13 @@ const createStyles = (theme: AppTheme) => {
     emptyState: u.emptyState,
     emptyStateText: u.emptyStateText,
     emptyStateSubtext: u.emptyStateSubtext,
+    errorTitle: {
+      ...u.emptyStateText,
+      color: c.danger,
+      marginBottom: Spacing.md,
+    },
+    retryButton: u.smallButton,
+    retryButtonText: u.smallButtonText,
     gridRow: u.gridRow,
     orderCard: {
       ...u.gridItem,

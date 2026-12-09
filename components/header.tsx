@@ -1,9 +1,9 @@
-import React, { type ComponentProps, useEffect } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { type ComponentProps, Fragment, useEffect, useRef, useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Layout, Radius, Spacing, Typography } from '@/constants/theme';
+import { Layout, Radius, shadow, Spacing, Typography } from '@/constants/theme';
 import { useAuth } from '@/app/context/AuthContext';
 import { useTranslation } from '@/hooks/use-translation';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
@@ -75,51 +75,81 @@ export function Header({ title, subtitle, code }: HeaderProps) {
     }
   };
 
-  // Werkzeugleiste: Erinnerungen, Fahrer, LKW, Auflieger (nur Chef) und
-  // Einstellungen (alle). Echte Icons statt Emojis — die sehen auf jedem
-  // Gerät anders aus und wirken verspielt.
+  // Werkzeugleiste: Beim Chef nur die Glocke (ihre Zahl soll man sofort
+  // sehen) und ⋮ für den Rest — fünf Symbole nebeneinander waren ohne
+  // Beschriftung kaum zu erraten und am Handy zu eng. Alle anderen behalten
+  // das Zahnrad. Echte Icons statt Emojis — die sehen auf jedem Gerät anders
+  // aus und wirken verspielt.
+  const isBoss = user?.role === 'boss';
   const toolbarItems: {
     icon: IconName;
     label: string;
     onPress: () => void;
     badge?: number;
-  }[] = [
-    ...(isBossOnline
+  }[] = isBoss
+    ? isBossOnline
       ? [
           {
-            icon: (reminders.length > 0 ? 'notifications-active' : 'notifications-none') as IconName,
+            icon: reminders.length > 0 ? 'notifications-active' : 'notifications-none',
             label: t('reminders', 'title'),
             onPress: () => router.push('/chef/reminders'),
             badge: reminders.length,
           },
-          {
-            icon: 'group' as IconName,
-            label: t('chefProfile', 'createDriverCardButton'),
-            onPress: () => router.push('/chef/drivers'),
-          },
-          {
-            icon: 'local-shipping' as IconName,
-            label: t('chefProfile', 'vehiclesCardButton'),
-            onPress: () => router.push('/chef/vehicles'),
-          },
-          {
-            icon: 'rv-hookup' as IconName,
-            label: t('chefProfile', 'trailersCardButton'),
-            onPress: () => router.push('/chef/trailers'),
-          },
-          {
-            icon: 'directions-car' as IconName,
-            label: t('chefProfile', 'carsCardButton'),
-            onPress: () => router.push('/chef/cars'),
-          },
+        ]
+      : []
+    : [
+        {
+          icon: 'settings',
+          label: t('settings', 'title'),
+          onPress: () => router.push('/settings'),
+        },
+      ];
+
+  // Einträge im ⋮-Menü. Den Fuhrpark nur online, wie bisher die Symbole:
+  // Offline kämen die Ansichten leer zurück (siehe isBossOnline).
+  const menuItems: { icon: IconName; label: string; route: Href; separatorBefore?: boolean }[] = [
+    ...(isBossOnline
+      ? [
+          { icon: 'group' as IconName, label: t('headerMenu', 'drivers'), route: '/chef/drivers' as Href },
+          { icon: 'local-shipping' as IconName, label: t('headerMenu', 'trucks'), route: '/chef/vehicles' as Href },
+          { icon: 'rv-hookup' as IconName, label: t('headerMenu', 'trailers'), route: '/chef/trailers' as Href },
+          { icon: 'directions-car' as IconName, label: t('headerMenu', 'cars'), route: '/chef/cars' as Href },
         ]
       : []),
     {
       icon: 'settings',
       label: t('settings', 'title'),
-      onPress: () => router.push('/settings'),
+      route: '/settings',
+      separatorBefore: isBossOnline,
     },
   ];
+
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  // Position des Menüs: rechtsbündig direkt unter dem ⋮-Knopf.
+  const [menuAnchor, setMenuAnchor] = useState<{ top: number; right: number } | null>(null);
+  const menuButtonRef = useRef<View>(null);
+  const { width: windowWidth } = useWindowDimensions();
+
+  const openMenu = () => {
+    const node = menuButtonRef.current;
+    if (!node) {
+      setMenuAnchor(null);
+      setIsMenuOpen(true);
+      return;
+    }
+    node.measureInWindow((x, y, width, height) => {
+      setMenuAnchor({
+        top: y + height + Spacing.xs,
+        right: Math.max(Spacing.sm, windowWidth - (x + width)),
+      });
+      setIsMenuOpen(true);
+    });
+  };
+  const closeMenu = () => setIsMenuOpen(false);
+  const openMenuItem = (route: Href) => {
+    setIsMenuOpen(false);
+    router.push(route);
+  };
 
   return (
     <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}>
@@ -157,6 +187,20 @@ export function Header({ title, subtitle, code }: HeaderProps) {
               )}
             </FluidPressable>
           ))}
+          {isBoss && (
+            // Eigene View für measureInWindow: FluidPressable reicht keine ref durch.
+            <View ref={menuButtonRef} collapsable={false}>
+              <FluidPressable
+                style={styles.iconButton}
+                onPress={openMenu}
+                accessibilityRole="button"
+                accessibilityLabel={t('headerMenu', 'open')}
+                accessibilityState={{ expanded: isMenuOpen }}
+              >
+                <MaterialIcons name="more-vert" size={22} color={c.icon} />
+              </FluidPressable>
+            </View>
+          )}
         </View>
 
         {(code || isAuthenticated) && <View style={styles.divider} />}
@@ -184,11 +228,50 @@ export function Header({ title, subtitle, code }: HeaderProps) {
           </FluidPressable>
         )}
       </View>
+
+      {/* statusBarTranslucent: Sonst rechnet das Modal auf Android (Edge-to-Edge)
+          ab der Statusleiste, measureInWindow aber ab Bildschirmoberkante. Esc
+          im Browser ruft onRequestClose auf. */}
+      <Modal
+        visible={isMenuOpen}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={closeMenu}
+      >
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={closeMenu}
+          accessibilityRole="button"
+          accessibilityLabel={t('common', 'cancel')}
+        />
+        <View
+          accessibilityRole="menu"
+          style={[
+            styles.menu,
+            menuAnchor ?? { top: insets.top + Layout.minTouch, right: Spacing.md },
+          ]}
+        >
+          {menuItems.map((item) => (
+            <Fragment key={item.label}>
+              {item.separatorBefore && <View style={styles.menuSeparator} />}
+              <FluidPressable
+                style={styles.menuItem}
+                onPress={() => openMenuItem(item.route)}
+                accessibilityRole="menuitem"
+              >
+                <MaterialIcons name={item.icon} size={20} color={c.icon} />
+                <Text style={styles.menuItemText}>{item.label}</Text>
+              </FluidPressable>
+            </Fragment>
+          ))}
+        </View>
+      </Modal>
     </View>
   );
 }
 
-const createStyles = ({ c, isTablet, isDesktop, sideInset }: AppTheme) =>
+const createStyles = ({ c, scheme, isTablet, isDesktop, sideInset }: AppTheme) =>
   StyleSheet.create({
     // iOS-Navigationsleiste: Materialfläche, großer Titel, Haarlinie unten.
     // Auf schmalen Geräten rutschen die Aktionen unter den Titel.
@@ -314,5 +397,31 @@ const createStyles = ({ c, isTablet, isDesktop, sideInset }: AppTheme) =>
       ...Typography.subhead,
       fontWeight: '600',
       color: c.textSecondary,
+    },
+    menu: {
+      position: 'absolute',
+      minWidth: 220,
+      paddingVertical: Spacing.xs,
+      borderRadius: Radius.lg,
+      backgroundColor: c.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.separator,
+      ...shadow(3, scheme),
+    },
+    menuItem: {
+      minHeight: Layout.minTouch,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.md,
+      paddingHorizontal: Spacing.md,
+    },
+    menuItemText: {
+      ...Typography.body,
+      color: c.text,
+    },
+    menuSeparator: {
+      height: StyleSheet.hairlineWidth,
+      marginVertical: Spacing.xs,
+      backgroundColor: c.separator,
     },
   });

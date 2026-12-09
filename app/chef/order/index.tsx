@@ -12,7 +12,12 @@ import {
   getAllExternalOrders,
 } from '@/app/services/externalOrderService';
 import { getBilledOrderIds } from '@/app/services/invoiceService';
-import { assignOrderToDriver, getAllOrders, type Order } from '@/app/services/orderService';
+import {
+  assignOrderToDriver,
+  getAllOrders,
+  type Order,
+  ownOrderTileStatus,
+} from '@/app/services/orderService';
 import { SecondaryBadge } from '@/components/SecondaryBadge';
 import { BlurSurface } from '@/components/fluid/BlurSurface';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
@@ -129,7 +134,10 @@ export default function OrdersListScreen() {
 
     const own = orders.filter(
       (o) =>
-        inPeriod(o) && (statusFilter === null || o.status === statusFilter) && ownMatches(o)
+        inPeriod(o) &&
+        // Wie die Kachel: "unterwegs" steht unter "zugewiesen".
+        (statusFilter === null || ownOrderTileStatus(o) === statusFilter) &&
+        ownMatches(o)
     );
     if (!showsExternalOrders) return own;
 

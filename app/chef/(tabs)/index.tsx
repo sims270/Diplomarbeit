@@ -1,8 +1,8 @@
-import { StyleSheet, ScrollView, View, Text, ActivityIndicator } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
 import { StatusCard } from '@/components/status-card';
-import { Colors, Spacing, Typography } from '@/constants/theme';
+import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useAuth } from '@/app/context/AuthContext';
@@ -10,7 +10,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getBilledOrderIds } from '../../services/invoiceService';
-import { getAllOrders, type Order } from '../../services/orderService';
+import { getAllOrders, type Order, ownOrderTileStatus } from '../../services/orderService';
 import {
   type ExternalOrder,
   externalOrderTileStatus,
@@ -39,6 +39,10 @@ export default function ChefDashboardScreen() {
   // Verrechnete Aufträge für das Abzeichen in der Liste unten.
   const [billedIds, setBilledIds] = useState<Set<string>>(new Set());
   const [drivers, setDrivers] = useState<Driver[]>([]);
+  // Ohne diesen Merker stünden bei einem Ladefehler alle Kacheln auf 0, und
+  // der Chef könnte "nichts offen" nicht von "nicht geladen" unterscheiden.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Kacheln und Auftragsliste zeigen denselben Zeitraum, beim Öffnen den
   // heutigen Tag (siehe lib/orderPeriod.ts).
@@ -47,9 +51,12 @@ export default function ChefDashboardScreen() {
     const own = orders.filter((o) => isOrderInPeriod(o, period));
     // Fremdaufträge zählen in denselben Kacheln wie die eigenen.
     const external = externalOrders.filter((o) => isOrderInPeriod(o, period));
-    const count = (status: 'pending' | 'assigned' | 'completed') =>
-      own.filter((o) => o.status === status).length +
-      external.filter((o) => externalOrderTileStatus(o) === status).length;
+    // Eigene und fremde getrennt: Die Kachel zeigt die Summe groß und die
+    // Aufteilung klein darunter.
+    const count = (status: 'pending' | 'assigned' | 'completed') => ({
+      own: own.filter((o) => ownOrderTileStatus(o) === status).length,
+      external: external.filter((o) => externalOrderTileStatus(o) === status).length,
+    });
     return {
       pending: count('pending'),
       assigned: count('assigned'),
@@ -119,11 +126,37 @@ export default function ChefDashboardScreen() {
       setExternalOrders(await getAllExternalOrders());
       // Fehlt das, fehlt nur das Abzeichen.
       setBilledIds(await getBilledOrderIds().catch(() => new Set<string>()));
+      setLoadFailed(false);
     } catch {
-      // Stats are just a glance-at-a-glance summary — fall back to zeros
-      // rather than blocking the rest of the dashboard on this.
+      // Das restliche Dashboard bleibt bedienbar, oben steht ein Hinweis.
+      setLoadFailed(true);
     }
   };
+
+  const reloadAll = () => {
+    loadStats();
+    loadDrivers();
+    refreshReminders();
+  };
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    refreshReminders();
+    await Promise.all([loadStats(), loadDrivers()]);
+    setIsRefreshing(false);
+  };
+
+  // "–" statt 0, solange nicht geladen werden konnte.
+  const tileProps = (split: { own: number; external: number }) =>
+    loadFailed
+      ? { count: '–' }
+      : {
+          count: split.own + split.external,
+          split: {
+            own: `${split.own} ${t('chefDashboard', 'splitOwn')}`,
+            external: `${split.external} ${t('chefDashboard', 'splitExternal')}`,
+          },
+        };
 
   if (isLoading) {
     return (
@@ -145,28 +178,47 @@ export default function ChefDashboardScreen() {
         code="CH"
       />
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={c.tint} />
+        }
+      >
         {/* Die Fahrerverwaltung erreicht der Chef über den 👤-Button im
             Header (components/header.tsx) — hier stand sie doppelt. */}
         <View style={styles.monthBar}>
           <OrderPeriodFilter period={period} onChange={setPeriod} />
         </View>
 
+        {loadFailed && (
+          <FluidPressable
+            style={styles.errorBanner}
+            onPress={reloadAll}
+            accessibilityRole="button"
+          >
+            <Text style={styles.errorBannerText}>
+              {t('common', 'loadFailed')}{' '}
+              <Text style={styles.errorBannerAction}>{t('common', 'retry')}</Text>
+            </Text>
+          </FluidPressable>
+        )}
+
         <View style={styles.statusContainer}>
           <StatusCard
-            count={stats.pending}
+            {...tileProps(stats.pending)}
             onPress={() => openOrders('pending')}
             label={t('chefDashboard', 'statusOpen')}
             color={Colors.ui.orange}
           />
           <StatusCard
-            count={stats.assigned}
+            {...tileProps(stats.assigned)}
             onPress={() => openOrders('assigned')}
             label={t('chefDashboard', 'statusAssigned')}
             color={Colors.ui.blue}
           />
           <StatusCard
-            count={stats.completed}
+            {...tileProps(stats.completed)}
             onPress={() => openOrders('completed')}
             label={t('chefDashboard', 'statusCompleted')}
             color={Colors.ui.green}
@@ -181,7 +233,7 @@ export default function ChefDashboardScreen() {
                 <Text style={styles.addButtonText}>{t('chefDashboard', 'addOrderButton')}</Text>
               </FluidPressable>
               <FluidPressable style={styles.addButton} onPress={() => router.push('/chef/external-order')}>
-                <Text style={styles.addButtonText}>+ {t('chefDashboard', 'externalOrderButton')}</Text>
+                <Text style={styles.addButtonText}>{t('chefDashboard', 'externalOrderButton')}</Text>
               </FluidPressable>
               <FluidPressable style={styles.addButton} onPress={() => router.push('/chef/invoices')}>
                 <Text style={styles.addButtonText}>{t('invoices', 'dashboardButton')}</Text>
@@ -231,6 +283,22 @@ const createStyles = (theme: AppTheme) => {
     monthBar: {
       ...u.inset,
       marginTop: Spacing.md,
+    },
+    errorBanner: {
+      ...u.inset,
+      marginTop: Spacing.md,
+      paddingHorizontal: Spacing.md,
+      paddingVertical: Spacing.sm,
+      borderRadius: Radius.md,
+      backgroundColor: c.dangerSoft,
+    },
+    errorBannerText: {
+      ...Typography.subhead,
+      color: c.danger,
+    },
+    errorBannerAction: {
+      fontWeight: '700',
+      textDecorationLine: 'underline',
     },
     statusContainer: {
       ...u.inset,

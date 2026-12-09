@@ -29,7 +29,8 @@ import { describeSavedPdf } from '@/lib/orderPdfFile';
 import { exportOwnOrderPdf } from '@/lib/ownOrderExport';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import { FormScrollView } from '@/components/FormScrollView';
 
 export default function ChefOrderDetailScreen() {
   const styles = useThemedStyles(createStyles);
@@ -204,7 +205,7 @@ export default function ChefOrderDetailScreen() {
     <View style={styles.container}>
       <Header title="TRANSLOG PRO" subtitle={t('chefOwnOrder', 'editHeaderSubtitle')} code="CH" />
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
+      <FormScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
         <View style={styles.topRow}>
           <FluidPressable style={styles.backLink} onPress={() => router.back()}>
             <Text style={styles.backLinkText}>← {t('chefOrderDetail', 'back')}</Text>
@@ -402,7 +403,7 @@ export default function ChefOrderDetailScreen() {
           submitLabel={t('chefOwnOrder', 'saveButton')}
           onSubmit={handleUpdate}
         />
-      </ScrollView>
+      </FormScrollView>
 
       <DeleteOrderModal
         visible={showDelete}

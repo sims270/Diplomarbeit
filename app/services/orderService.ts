@@ -296,6 +296,25 @@ export async function updateOrder(id: string, data: OrderFields): Promise<Order>
   return rowToOrder(row);
 }
 
+/**
+ * In welcher Dashboard-Kachel ein eigener Auftrag zählt. "Unterwegs" gilt als
+ * zugewiesen, sonst stünde er in keiner Kachel. Stornierte in keiner (null).
+ * Gegenstück für Fremdaufträge: externalOrderTileStatus.
+ */
+export function ownOrderTileStatus(order: Order): 'pending' | 'assigned' | 'completed' | null {
+  switch (order.status) {
+    case 'pending':
+      return 'pending';
+    case 'assigned':
+    case 'in_progress':
+      return 'assigned';
+    case 'completed':
+      return 'completed';
+    default:
+      return null;
+  }
+}
+
 export async function deleteOrder(id: string): Promise<void> {
   await deleteOrderWithDocuments(id, false);
 }

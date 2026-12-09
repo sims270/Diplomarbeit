@@ -28,7 +28,8 @@ import { timestampToGerman } from '@/lib/dateFormat';
 import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { FormScrollView } from '@/components/FormScrollView';
 
 export default function EditExternalOrderScreen() {
   const styles = useThemedStyles(createStyles);
@@ -156,7 +157,7 @@ export default function EditExternalOrderScreen() {
     <View style={styles.container}>
       <Header title="TRANSLOG PRO" subtitle={t('chefExternalOrder', 'editHeaderSubtitle')} code="CH" />
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
+      <FormScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
         <View style={styles.topRow}>
           <FluidPressable onPress={() => router.back()} style={styles.backButton}>
             <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
@@ -280,7 +281,7 @@ export default function EditExternalOrderScreen() {
         />
 
         <OrderDocuments orderId={order.id} note={t('externalAccess', 'documentsNote')} />
-      </ScrollView>
+      </FormScrollView>
 
       <DeleteOrderModal
         visible={showDelete}
