@@ -16,7 +16,9 @@
 > - #3 (`fetchAll`), #9 (Login-Guard in den Layouts), #10 (`internalError` in allen 21 Functions), #12 (CSP in `vercel.json`) und #15 (toter Code entfernt) sind im Code umgesetzt.
 > - **#11 war es nicht:** Der Nachtrag vom 18.11. nennt „mindestens 8 Zeichen“, im Code stand überall noch 6. Das ist jetzt korrigiert: `lib/passwordPolicy.ts` und `_shared/password-policy.ts`, `MIN_PASSWORD_LENGTH = 8`.
 >
-> **Datenbank:** Ob die Migrationen zu #4–#8, #16 und #17 in beiden Projekten eingespielt sind, zeigt `supabase/test-setup/05_security_check.sql`. Die Datei ist nur lesend; jede Abfrage einzeln ausführen.
+> **Datenbank:** Ob die Migrationen zu #4–#8, #16 und #17 eingespielt sind, zeigt `supabase/test-setup/05_security_check.sql`. Die Datei ist nur lesend; die Zusammenfassung am Ende zeigt alle Prüfungen auf einmal.
+> - Test-Projekt, 10.12.2026: alle Prüfungen **OK**, Änderungsprotokoll eingespielt.
+> - Echtprojekt: noch offen.
 >
 > **Neu:**
 > - `Strict-Transport-Security` und `Permissions-Policy` in `vercel.json`
