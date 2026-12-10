@@ -18,7 +18,7 @@
 >
 > **Datenbank:** Ob die Migrationen zu #4–#8, #16 und #17 eingespielt sind, zeigt `supabase/test-setup/05_security_check.sql`. Die Datei ist nur lesend; die Zusammenfassung am Ende zeigt alle Prüfungen auf einmal.
 > - Test-Projekt, 10.12.2026: alle Prüfungen **OK**, Änderungsprotokoll eingespielt.
-> - Echtprojekt: noch offen.
+> - Echtprojekt, 10.12.2026: alle Prüfungen **OK**. Änderungsprotokoll, Functions und Einstellungen sind eingespielt, die App ist am selben Tag nach `main` gemergt.
 >
 > **Neu:**
 > - `Strict-Transport-Security` und `Permissions-Policy` in `vercel.json`
