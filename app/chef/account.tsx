@@ -18,6 +18,7 @@ import {
   View,
 } from 'react-native';
 import { PasswordInput } from '@/components/PasswordInput';
+import { MIN_PASSWORD_LENGTH } from '@/lib/passwordPolicy';
 
 /**
  * Eigenes Konto des Chefs: Anzeigename und Passwort. Benutzername und Rolle
@@ -61,7 +62,7 @@ export default function ChefAccountScreen() {
   };
 
   const handleChangePassword = async () => {
-    if (newPassword.trim().length < 6) {
+    if (newPassword.trim().length < MIN_PASSWORD_LENGTH) {
       showAlert(t('common', 'error'), t('chefProfile', 'passwordTooShort'));
       return;
     }

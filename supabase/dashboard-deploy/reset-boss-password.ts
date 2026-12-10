@@ -54,6 +54,9 @@ function internalError(context: string, cause: unknown): Response {
   return json({ error: INTERNAL_ERROR_MESSAGE }, 500);
 }
 
+// ----------------------------------------------------- _shared/password-policy
+const MIN_PASSWORD_LENGTH = 8;
+
 // --------------------------------------------------------- _shared/verify-boss
 interface VerifyBossResult {
   caller?: User;
@@ -106,7 +109,12 @@ async function verifyBoss(req: Request): Promise<VerifyBossResult> {
     return { error: "Invalid or expired session", status: 401 };
   }
 
-  const adminClient = createClient(supabaseUrl, serviceRoleKey);
+  // x-audit-actor: Mit dem Service-Role-Schlüssel ist auth.uid() leer. Das
+  // Änderungsprotokoll (20261210120000_audit_log.sql) liest den Chef dann aus
+  // diesem Header, aber nur bei service_role — ein Client kann ihn nicht fälschen.
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    global: { headers: { "x-audit-actor": caller.id } },
+  });
 
   let role: string | null;
   try {
@@ -153,8 +161,8 @@ Deno.serve(async (req) => {
   }
 
   const newPassword = password.trim();
-  if (newPassword.length < 6) {
-    return json({ error: "Password must be at least 6 characters" }, 400);
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    return json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` }, 400);
   }
 
   const { data: existing, error: fetchError } =

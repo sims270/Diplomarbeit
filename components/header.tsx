@@ -114,6 +114,12 @@ export function Header({ title, subtitle, code }: HeaderProps) {
           { icon: 'local-shipping' as IconName, label: t('headerMenu', 'trucks'), route: '/chef/vehicles' as Href },
           { icon: 'rv-hookup' as IconName, label: t('headerMenu', 'trailers'), route: '/chef/trailers' as Href },
           { icon: 'directions-car' as IconName, label: t('headerMenu', 'cars'), route: '/chef/cars' as Href },
+          {
+            icon: 'history' as IconName,
+            label: t('headerMenu', 'auditLog'),
+            route: '/chef/audit-log' as Href,
+            separatorBefore: true,
+          },
         ]
       : []),
     {

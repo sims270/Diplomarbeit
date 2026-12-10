@@ -12,6 +12,7 @@
 
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { internalError } from "../_shared/errors.ts";
+import { MIN_PASSWORD_LENGTH } from "../_shared/password-policy.ts";
 import { isValidUsername, usernameToEmail } from "../_shared/email.ts";
 import { verifyBoss } from "../_shared/verify-boss.ts";
 
@@ -48,8 +49,8 @@ Deno.serve(async (req) => {
       400
     );
   }
-  if (password.length < 6) {
-    return json({ error: "Password must be at least 6 characters" }, 400);
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` }, 400);
   }
 
   // Das Kennzeichen ist optional: Der Chef legt einen Fahrer oft an, bevor

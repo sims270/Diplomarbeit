@@ -34,6 +34,7 @@ import {
   View,
 } from 'react-native';
 import { PasswordInput } from '@/components/PasswordInput';
+import { MIN_PASSWORD_LENGTH } from '@/lib/passwordPolicy';
 
 /**
  * Chef-Konten anlegen und entfernen. Ein Chef-Konto sieht und darf alles —
@@ -100,7 +101,7 @@ export default function ChefBossesScreen() {
       showAlert(t('common', 'error'), t('chefBosses', 'fillFields'));
       return;
     }
-    if (password.trim().length < 6) {
+    if (password.trim().length < MIN_PASSWORD_LENGTH) {
       showAlert(t('common', 'error'), t('chefBosses', 'passwordTooShort'));
       return;
     }
@@ -131,7 +132,7 @@ export default function ChefBossesScreen() {
 
   const handleReset = async () => {
     if (!resetFor) return;
-    if (resetPassword.trim().length < 6) {
+    if (resetPassword.trim().length < MIN_PASSWORD_LENGTH) {
       showAlert(t('common', 'error'), t('chefBosses', 'passwordTooShort'));
       return;
     }

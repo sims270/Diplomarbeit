@@ -27,6 +27,7 @@ import {
   View,
 } from 'react-native';
 import { PasswordInput } from '@/components/PasswordInput';
+import { MIN_PASSWORD_LENGTH } from '@/lib/passwordPolicy';
 
 export default function CreateDriverScreen() {
   const styles = useThemedStyles(createStyles);
@@ -60,7 +61,7 @@ export default function CreateDriverScreen() {
       return;
     }
 
-    if (password.trim().length < 6) {
+    if (password.trim().length < MIN_PASSWORD_LENGTH) {
       showAlert(t('common', 'error'), t('createDriver', 'alertPasswordTooShort'));
       return;
     }

@@ -104,7 +104,12 @@ async function verifyBoss(req: Request): Promise<VerifyBossResult> {
     return { error: "Invalid or expired session", status: 401 };
   }
 
-  const adminClient = createClient(supabaseUrl, serviceRoleKey);
+  // x-audit-actor: Mit dem Service-Role-Schlüssel ist auth.uid() leer. Das
+  // Änderungsprotokoll (20261210120000_audit_log.sql) liest den Chef dann aus
+  // diesem Header, aber nur bei service_role — ein Client kann ihn nicht fälschen.
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    global: { headers: { "x-audit-actor": caller.id } },
+  });
 
   let role: string | null;
   try {

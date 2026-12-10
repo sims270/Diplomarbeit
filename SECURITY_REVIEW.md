@@ -10,6 +10,27 @@
 
 ## 1. Zusammenfassung
 
+> **Nachtrag 10.12.2026 – Abgleich mit dem Code, neue Maßnahmen**
+>
+> **Code geprüft:**
+> - #3 (`fetchAll`), #9 (Login-Guard in den Layouts), #10 (`internalError` in allen 21 Functions), #12 (CSP in `vercel.json`) und #15 (toter Code entfernt) sind im Code umgesetzt.
+> - **#11 war es nicht:** Der Nachtrag vom 18.11. nennt „mindestens 8 Zeichen“, im Code stand überall noch 6. Das ist jetzt korrigiert: `lib/passwordPolicy.ts` und `_shared/password-policy.ts`, `MIN_PASSWORD_LENGTH = 8`.
+>
+> **Datenbank:** Ob die Migrationen zu #4–#8, #16 und #17 in beiden Projekten eingespielt sind, zeigt `supabase/test-setup/05_security_check.sql`. Die Datei ist nur lesend; jede Abfrage einzeln ausführen.
+>
+> **Neu:**
+> - `Strict-Transport-Security` und `Permissions-Policy` in `vercel.json`
+> - Änderungsprotokoll für Aufträge und Rechnungen (`20261210120000_audit_log.sql`, Ansicht im ⋮-Menü)
+> - `npm audit fix` ohne `--force`: Statt 33 nur noch 29 Meldungen, keine kritische mehr. Der Rest braucht ein Expo-SDK-Upgrade (#14).
+>
+> **Einstellungen, je Projekt (erst Test, dann Echt):**
+> - [ ] Supabase → Authentication → Sign In / Providers: „Allow new users to sign up“ aus (#2)
+> - [ ] Supabase → Authentication → Passwort-Mindestlänge 8 (#11)
+> - [ ] Supabase → Advisors → Security Advisor ausführen, Funde prüfen
+> - [ ] Vercel → Environment Variables → Production: kein `EXPO_PUBLIC_OFFLINE_FALLBACK_PASSWORD` (#13)
+>
+> **Bewusst zurückgestellt:** Datensicherung (im Free-Tier gibt es keine herunterladbaren Backups) und Zwei-Faktor-Anmeldung für Chefs.
+
 > **Nachtrag 18.11.2026 – Stand der Behebung**
 >
 > | Status | Punkte |
