@@ -14,6 +14,7 @@ import {
 } from '@/app/services/siteCompanyService';
 import { addUnloadingCompanyIfNew, getUnloadingCompanies } from '@/app/services/unloadingCompanyService';
 import { CreditNoteCheckbox } from '@/components/CreditNoteCheckbox';
+import { PalletExchangeCheckbox } from '@/components/PalletExchangeCheckbox';
 import { DateRangeField } from '@/components/DateRangeField';
 import { ExtraStopsEditor } from '@/components/ExtraStopsEditor';
 import { NewCompanyModal } from '@/components/NewCompanyModal';
@@ -81,6 +82,7 @@ const emptyFields: ExternalOrderFields = {
   clientCompany: '',
   clientAddress: '',
   creditNote: false,
+  palletExchange: false,
   customerPrice: '',
 };
 
@@ -518,6 +520,10 @@ export function ExternalOrderForm({
         placeholder={t('chefExternalOrder', 'loadingMetersLabel')}
         value={form.loadingMeters}
         onChangeText={set('loadingMeters')}
+      />
+      <PalletExchangeCheckbox
+        checked={form.palletExchange}
+        onChange={(checked) => setForm((prev) => ({ ...prev, palletExchange: checked }))}
       />
       <ExtraStopsEditor
         kind="loading"

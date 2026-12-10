@@ -8,7 +8,12 @@ import {
 } from './licensePlateService';
 import { getPermitStatus, getTrailers, trailerDisplayName, type Trailer } from './trailerService';
 import { carDisplayName, getCarPickerlStatus, getCars, type Car } from './carService';
-import { type ExternalAccess, getExpiredAccesses } from './externalDriverAccessService';
+import {
+  type ExpiringAccess,
+  type ExternalAccess,
+  getAccesses,
+  getExpiringAccesses,
+} from './externalDriverAccessService';
 import { getWithdrawnExternalOrders, type WithdrawnExternalOrder } from './externalOrderService';
 
 /**
@@ -23,6 +28,7 @@ export type ReminderKind =
   | 'trailerPickerl'
   | 'carPickerl'
   | 'permit'
+  | 'expiringAccess'
   | 'expiredAccess';
 
 /** Reihenfolge der Gruppen auf Dashboard und Erinnerungsseite. */
@@ -34,6 +40,7 @@ export const REMINDER_KINDS: ReminderKind[] = [
   'trailerPickerl',
   'carPickerl',
   'permit',
+  'expiringAccess',
   'expiredAccess',
 ];
 
@@ -47,8 +54,10 @@ export interface Reminder {
   kind: ReminderKind;
   /** Was in der Liste steht, z. B. "GR400FX (01.11.2026)". */
   label: string;
-  /** Nur bei expiredAccess — zum Verlängern oder Löschen. */
+  /** Nur bei expiredAccess und expiringAccess — zum Verlängern oder Löschen. */
   access?: ExternalAccess;
+  /** Nur bei expiringAccess: die noch offenen Aufträge des Zugangs. */
+  openOrderNrs?: string[];
 }
 
 export interface ReminderResult {
@@ -70,13 +79,15 @@ export async function getReminders(): Promise<ReminderResult> {
       return [] as T[];
     });
 
-  const [vehicles, trailers, cars, accesses, withdrawn] = await Promise.all([
+  const [vehicles, trailers, cars, allAccesses, withdrawn] = await Promise.all([
     orEmpty<Vehicle>(getVehicles()),
     orEmpty<Trailer>(getTrailers()),
     orEmpty<Car>(getCars()),
-    orEmpty<ExternalAccess>(getExpiredAccesses()),
+    orEmpty<ExternalAccess>(getAccesses()),
     orEmpty<WithdrawnExternalOrder>(getWithdrawnExternalOrders()),
   ]);
+  const accesses = allAccesses.filter((access) => !access.isActive);
+  const expiring = await orEmpty<ExpiringAccess>(getExpiringAccesses(allAccesses));
 
   const reminders: Reminder[] = [];
 
@@ -144,6 +155,19 @@ export async function getReminders(): Promise<ReminderResult> {
         });
       }
     }
+  }
+
+  // Läuft bald ab, obwohl der fremde Fahrer noch einen offenen Auftrag hat.
+  // Das Ablaufdatum steckt im Schlüssel: Nach dem Verlängern ist es eine
+  // neue Fälligkeit, und die Erinnerung verschwindet.
+  for (const { access, openOrderNrs } of expiring) {
+    reminders.push({
+      key: `expiring:${access.userId}:${access.expiresOn}`,
+      kind: 'expiringAccess',
+      label: `${access.label} (${access.username})`,
+      access,
+      openOrderNrs,
+    });
   }
 
   for (const access of accesses) {

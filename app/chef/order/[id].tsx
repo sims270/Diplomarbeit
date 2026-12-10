@@ -6,6 +6,7 @@ import {
   assignOrderToDriver,
   deleteOrder,
   getOrderById,
+  setOrderPallets,
   updateOrder,
   type Order,
   type OrderFields,
@@ -16,6 +17,7 @@ import { DeleteOrderModal } from '@/components/DeleteOrderModal';
 import { CreditNotePanel } from '@/components/CreditNotePanel';
 import { InvoiceForm } from '@/components/InvoiceForm';
 import { OrderDocuments } from '@/components/OrderDocuments';
+import { PalletExchangePicker } from '@/components/PalletExchangePicker';
 import { OwnOrderForm } from '@/components/OwnOrderForm';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
@@ -298,6 +300,19 @@ export default function ChefOrderDetailScreen() {
                 </View>
               </>
             ) : null}
+          </View>
+        ) : null}
+
+        {/* Tauschpaletten: was der Fahrer eingetragen hat. Der Chef kann es
+            jederzeit korrigieren, auch nach dem Abschließen. */}
+        {order.palletExchange ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t('pallets', 'sectionTitle')}</Text>
+            <PalletExchangePicker
+              value={order.palletsExchanged}
+              editable
+              onSelect={async (count) => setOrder(await setOrderPallets(order.id, count))}
+            />
           </View>
         ) : null}
 

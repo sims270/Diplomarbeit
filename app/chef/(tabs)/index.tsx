@@ -51,8 +51,8 @@ export default function ChefDashboardScreen() {
     const own = orders.filter((o) => isOrderInPeriod(o, period));
     // Fremdaufträge zählen in denselben Kacheln wie die eigenen.
     const external = externalOrders.filter((o) => isOrderInPeriod(o, period));
-    // Eigene und fremde getrennt: Die Kachel zeigt die Summe groß und die
-    // Aufteilung klein darunter.
+    // Eigene und fremde getrennt: Die Kachel zeigt oben die Summe und
+    // darunter beide Arten gleich groß, jede einzeln antippbar.
     const count = (status: 'pending' | 'assigned' | 'completed') => ({
       own: own.filter((o) => ownOrderTileStatus(o) === status).length,
       external: external.filter((o) => externalOrderTileStatus(o) === status).length,
@@ -109,9 +109,14 @@ export default function ChefDashboardScreen() {
     }, [isAuthenticated, loadDrivers])
   );
   // Tippen auf eine Kachel öffnet die Auftragsliste mit genau diesen
-  // Aufträgen: derselbe Status, derselbe Zeitraum.
-  const openOrders = (status: 'pending' | 'assigned' | 'completed') =>
-    router.push({ pathname: '/chef/order', params: { status, period } });
+  // Aufträgen: derselbe Status, derselbe Zeitraum. Die Summe zeigt eigene und
+  // fremde, die Hälften darunter nur eine Art.
+  type TileStatus = 'pending' | 'assigned' | 'completed';
+  const openOrders = (status: TileStatus, kind?: 'own' | 'external') =>
+    router.push({
+      pathname: '/chef/order',
+      params: kind ? { status, period, kind } : { status, period },
+    });
 
   const ordersTitle =
     period === TODAY_PERIOD
@@ -147,16 +152,26 @@ export default function ChefDashboardScreen() {
   };
 
   // "–" statt 0, solange nicht geladen werden konnte.
-  const tileProps = (split: { own: number; external: number }) =>
-    loadFailed
-      ? { count: '–' }
-      : {
-          count: split.own + split.external,
-          split: {
-            own: `${split.own} ${t('chefDashboard', 'splitOwn')}`,
-            external: `${split.external} ${t('chefDashboard', 'splitExternal')}`,
-          },
-        };
+  const tileProps = (status: TileStatus) => {
+    const split = stats[status];
+    const shown = (n: number) => (loadFailed ? '–' : n);
+    return {
+      count: loadFailed ? '–' : split.own + split.external,
+      onPress: () => openOrders(status),
+      split: {
+        own: {
+          count: shown(split.own),
+          label: t('chefDashboard', 'splitOwn'),
+          onPress: () => openOrders(status, 'own'),
+        },
+        external: {
+          count: shown(split.external),
+          label: t('chefDashboard', 'splitExternal'),
+          onPress: () => openOrders(status, 'external'),
+        },
+      },
+    };
+  };
 
   if (isLoading) {
     return (
@@ -206,20 +221,17 @@ export default function ChefDashboardScreen() {
 
         <View style={styles.statusContainer}>
           <StatusCard
-            {...tileProps(stats.pending)}
-            onPress={() => openOrders('pending')}
+            {...tileProps('pending')}
             label={t('chefDashboard', 'statusOpen')}
             color={Colors.ui.orange}
           />
           <StatusCard
-            {...tileProps(stats.assigned)}
-            onPress={() => openOrders('assigned')}
+            {...tileProps('assigned')}
             label={t('chefDashboard', 'statusAssigned')}
             color={Colors.ui.blue}
           />
           <StatusCard
-            {...tileProps(stats.completed)}
-            onPress={() => openOrders('completed')}
+            {...tileProps('completed')}
             label={t('chefDashboard', 'statusCompleted')}
             color={Colors.ui.green}
           />

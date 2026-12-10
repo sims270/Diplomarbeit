@@ -89,6 +89,17 @@ export interface Order {
    * (20261201120000_credit_notes.sql). Dann verlangt die App keine Rechnung.
    */
   creditNote: boolean;
+  /**
+   * Haken des Chefs: Werden Europaletten getauscht? Dann trägt der Fahrer
+   * die Anzahl ein (20261210140000_pallet_exchange.sql).
+   */
+  palletExchange: boolean;
+  /**
+   * Getauschte Europaletten: 0 = keine getauscht, null = noch nicht
+   * eingetragen. Gesetzt nur über set_order_pallets / set_external_order_pallets,
+   * nie über das Formular.
+   */
+  palletsExchanged: number | null;
 }
 
 // orderNr stays editable: leaving it blank auto-assigns the next number of
@@ -112,6 +123,7 @@ export type OrderFields = Omit<
   | 'loadingOdometer'
   | 'unloadingOdometer'
   | 'licensePlate'
+  | 'palletsExchanged'
 >;
 
 // orders.loading_date/unloading_date are real `date` columns — an empty
@@ -168,6 +180,8 @@ function rowToOrder(row: any): Order {
     clientCompany: row.client_company ?? '',
     clientAddress: row.client_address ?? '',
     creditNote: row.credit_note === true,
+    palletExchange: row.pallet_exchange === true,
+    palletsExchanged: row.pallets_exchanged ?? null,
   };
 }
 
@@ -199,7 +213,11 @@ function fieldsToRow(data: OrderFields): Record<string, unknown> {
     // Ohne Auftraggeber auch keine Anschrift — sonst bliebe eine alte stehen.
     client_address: data.clientCompany.trim() ? data.clientAddress.trim() : '',
     credit_note: data.creditNote,
+    pallet_exchange: data.palletExchange,
   };
+  // Ohne Tauschpaletten auch keine Anzahl — sonst stünde nach erneutem
+  // Anhaken eine alte Zahl da, und die Rechnung bekäme sie.
+  if (!data.palletExchange) row.pallets_exchanged = null;
 
   if (data.orderNr.trim()) {
     row.order_nr = data.orderNr.trim();
@@ -355,6 +373,21 @@ export async function completeOrder(
     start_odometer: odometer.startOdometer,
     loading_odometer: odometer.loadingOdometer,
     unloading_odometer: odometer.unloadingOdometer,
+  });
+
+  if (error) throw new Error(error.message);
+  return rowToOrder(data);
+}
+
+/**
+ * Getauschte Europaletten eintragen (0 = keine). Der Fahrer bei seinem
+ * offenen Auftrag, der Chef jederzeit. Fehler als feste Kennung
+ * (PALLETS_INVALID, PALLETS_NOT_ALLOWED).
+ */
+export async function setOrderPallets(orderId: string, count: number): Promise<Order> {
+  const { data, error } = await supabase.rpc('set_order_pallets', {
+    order_id: orderId,
+    p_count: count,
   });
 
   if (error) throw new Error(error.message);

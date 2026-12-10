@@ -28,6 +28,7 @@ import { loginUrl, openEmailDraft } from '@/lib/credentialsEmail';
 import { describeSavedPdf, type SavedPdf } from '@/lib/orderPdfFile';
 import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
 import { isoToGerman } from '@/lib/dateFormat';
+import { offerAccessExtension } from '@/lib/offerAccessExtension';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
@@ -118,7 +119,14 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
     }
 
     if (effectiveChoice !== NEW_ACCESS) {
-      run(() => assignOrder(orderId, effectiveChoice));
+      const chosen = activeAccesses.find((access) => access.userId === effectiveChoice);
+      run(async () => {
+        await assignOrder(orderId, effectiveChoice);
+        offerAccessExtension(chosen, { unloadingDate, unloadingDateUntil }, t, () => {
+          load();
+          onChanged?.();
+        });
+      });
       return;
     }
 
@@ -377,6 +385,7 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
             onUsernameChange={setUsername}
             expiresOn={effectiveExpiresOn}
             onExpiresOnChange={setExpiresOn}
+            orderUnloading={{ unloadingDate, unloadingDateUntil }}
           />
           <FluidPressable
             style={[styles.assignButton, isBusy && styles.disabled]}

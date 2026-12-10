@@ -1,21 +1,25 @@
 import { convertExternalToOwnOrder } from '@/app/services/orderConversionService';
+import { getAccesses } from '@/app/services/externalDriverAccessService';
 import {
   type ExternalOrder,
   type ExternalOrderFields,
   deleteExternalOrder,
   getExternalOrderById,
   markExternalOrderCompleted,
+  setExternalOrderPallets,
   updateExternalOrder,
 } from '@/app/services/externalOrderService';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { DeleteOrderModal } from '@/components/DeleteOrderModal';
 import { ExternalAccessPanel } from '@/components/ExternalAccessPanel';
+import { ExternalOrderCmrByEmail } from '@/components/ExternalOrderCmrByEmail';
 import { ExternalOrderConfirmation } from '@/components/ExternalOrderConfirmation';
 import { ExternalOrderForm } from '@/components/ExternalOrderForm';
 import { billingCompanyOf } from '@/app/services/invoiceService';
 import { CreditNotePanel } from '@/components/CreditNotePanel';
 import { InvoiceForm } from '@/components/InvoiceForm';
 import { OrderDocuments } from '@/components/OrderDocuments';
+import { PalletExchangePicker } from '@/components/PalletExchangePicker';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
 import { Layout, Spacing, Typography } from '@/constants/theme';
@@ -24,6 +28,7 @@ import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { describeSavedPdf } from '@/lib/orderPdfFile';
+import { offerAccessExtension } from '@/lib/offerAccessExtension';
 import { timestampToGerman } from '@/lib/dateFormat';
 import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -62,6 +67,31 @@ export default function EditExternalOrderScreen() {
     if (saved) {
       showToast(describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded')));
     }
+
+    // Entladung nach hinten verschoben, obwohl schon ein fremder Fahrer
+    // zugewiesen ist: Reicht sein Zugang nicht mehr, wie beim Zuweisen
+    // fragen. Nur wenn sich das Datum geändert hat — sonst käme die Frage
+    // nach "Nicht jetzt" bei jedem Speichern wieder. Der Dialog liegt über
+    // allen Bildschirmen und bleibt nach router.back() stehen.
+    const lastUnloading = (o: ExternalOrder) => o.unloadingDateUntil || o.unloadingDate;
+    if (
+      order &&
+      updated.assignedExternalUserId &&
+      updated.status !== 'completed' &&
+      lastUnloading(updated) !== lastUnloading(order)
+    ) {
+      const userId = updated.assignedExternalUserId;
+      getAccesses()
+        .then((accesses) =>
+          offerAccessExtension(
+            accesses.find((access) => access.userId === userId),
+            updated,
+            t
+          )
+        )
+        // Nur ein Hinweis: Fehlt er, bleibt die Erinnerung hinter der Glocke.
+        .catch(() => undefined);
+    }
     router.back();
   };
 
@@ -69,6 +99,12 @@ export default function EditExternalOrderScreen() {
   // immer offen und ließe sich nie verrechnen.
   const handleComplete = () => {
     if (!order) return;
+    // Wie beim Fahrer: Ohne eingetragene Tauschpaletten fehlt sonst die
+    // Zeile auf der Rechnung.
+    if (order.palletExchange && order.palletsExchanged === null) {
+      showAlert(t('common', 'error'), t('pallets', 'missingBeforeCompleteChef'));
+      return;
+    }
     showConfirm(
       t('chefExternalOrder', 'completeConfirmTitle'),
       `Nr. ${order.orderNr} ${t('chefExternalOrder', 'completeConfirmMessage')}`,
@@ -216,6 +252,23 @@ export default function EditExternalOrderScreen() {
           )}
         </View>
 
+        {/* Tauschpaletten: was der Fahrer eingetragen hat. Der Chef kann es
+            jederzeit korrigieren, auch nach dem Abschließen. */}
+        {order.palletExchange ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t('pallets', 'sectionTitle')}</Text>
+            <PalletExchangePicker
+              value={order.palletsExchanged}
+              editable
+              onSelect={async (count) => {
+                await setExternalOrderPallets(order.id, count);
+                const found = await getExternalOrderById(order.id);
+                if (found) setOrder(found);
+              }}
+            />
+          </View>
+        ) : null}
+
         {/* Wie beim eigenen Auftrag: abgerechnet wird, was gefahren wurde.
             Empfänger ist die Firma, von der der Auftrag kommt — nicht der
             fremde Frachtführer, den bezahlt die Firma. */}
@@ -260,6 +313,9 @@ export default function EditExternalOrderScreen() {
             sofort, nicht erst mit "Änderungen speichern". */}
         <ExternalOrderConfirmation order={order} onChanged={setOrder} />
 
+        {/* Darunter, gleich aufgebaut: Kam der CMR per E-Mail statt über die App? */}
+        <ExternalOrderCmrByEmail order={order} onChanged={setOrder} />
+
         <ExternalAccessPanel
           order={order}
           onChanged={() =>
@@ -271,7 +327,14 @@ export default function EditExternalOrderScreen() {
           }
         />
 
-        <OrderDocuments orderId={order.id} note={t('externalAccess', 'documentsNote')} />
+        {/* Hochladen auch für den Chef: Kam der CMR per E-Mail, legt er die
+            Datei hier ab (20261210130000_cmr_by_email.sql). Löschen darf der
+            Chef im Bucket nichts. */}
+        <OrderDocuments
+          orderId={order.id}
+          canUpload
+          note={t('externalAccess', 'documentsNote')}
+        />
       </FormScrollView>
 
       <DeleteOrderModal
@@ -326,6 +389,7 @@ const createStyles = (theme: AppTheme) => {
     },
     completeButtonText: u.tintedButtonText,
     buttonDisabled: u.disabled,
+
     hint: {
       ...u.hint,
       marginTop: Spacing.xs,

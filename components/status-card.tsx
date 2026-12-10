@@ -4,6 +4,13 @@ import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Radius, shadow, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 
+/** Eine Hälfte der Aufteilung: Zahl groß, Art klein darunter. */
+export interface StatusCardSplitPart {
+  count: number | string;
+  label: string;
+  onPress?: () => void;
+}
+
 export interface StatusCardProps {
   /** Zahl, oder "–", wenn sie nicht geladen werden konnte. */
   count: number | string;
@@ -11,32 +18,66 @@ export interface StatusCardProps {
   color: string;
   /** Macht die Kachel antippbar — ohne bleibt sie reine Anzeige. */
   onPress?: () => void;
-  /** Aufteilung klein unter dem Titel, z. B. "5 eigen" / "2 fremd" (Chef-Dashboard). */
-  split?: { own: string; external: string };
+  /**
+   * Eigene und fremde Aufträge getrennt (Chef-Dashboard): Die Summe bleibt
+   * oben, darunter zwei gleich große Hälften, jede für sich antippbar.
+   */
+  split?: { own: StatusCardSplitPart; external: StatusCardSplitPart };
 }
 
 export function StatusCard({ count, label, color, onPress, split }: StatusCardProps) {
   const styles = useThemedStyles(createStyles);
-  const content = (
+  const total = (
     <>
       <Text style={styles.count}>{count}</Text>
       <Text style={styles.label}>{label}</Text>
-      {split && (
-        // Untereinander statt nebeneinander: passt auch in die schmale Kachel am Handy.
-        <View style={styles.split}>
-          <Text style={styles.splitText}>{split.own}</Text>
-          <Text style={styles.splitText}>{split.external}</Text>
-        </View>
-      )}
     </>
   );
 
-  return onPress ? (
-    <FluidPressable style={[styles.card, { borderTopColor: color }]} onPress={onPress}>
-      {content}
-    </FluidPressable>
-  ) : (
-    <View style={[styles.card, { borderTopColor: color }]}>{content}</View>
+  if (!split) {
+    return onPress ? (
+      <FluidPressable style={[styles.card, { borderTopColor: color }]} onPress={onPress}>
+        {total}
+      </FluidPressable>
+    ) : (
+      <View style={[styles.card, { borderTopColor: color }]}>{total}</View>
+    );
+  }
+
+  // Summe und Hälften sind getrennte Flächen statt verschachtelter
+  // Pressables: Im Web würde sonst ein Antippen der Hälfte auch die ganze
+  // Kachel auslösen.
+  const half = (part: StatusCardSplitPart) => {
+    const inner = (
+      <>
+        <Text style={styles.splitCount}>{part.count}</Text>
+        <Text style={styles.splitLabel}>{part.label}</Text>
+      </>
+    );
+    return part.onPress ? (
+      <FluidPressable style={styles.half} onPress={part.onPress} accessibilityRole="button">
+        {inner}
+      </FluidPressable>
+    ) : (
+      <View style={styles.half}>{inner}</View>
+    );
+  };
+
+  return (
+    <View style={[styles.card, styles.splitCard, { borderTopColor: color }]}>
+      {onPress ? (
+        <FluidPressable style={styles.totalArea} onPress={onPress} accessibilityRole="button">
+          {total}
+        </FluidPressable>
+      ) : (
+        <View style={styles.totalArea}>{total}</View>
+      )}
+      <View style={styles.split}>
+        {half(split.own)}
+        <View style={styles.divider} />
+        {half(split.external)}
+      </View>
+    </View>
   );
 }
 
@@ -56,6 +97,19 @@ const createStyles = ({ c, scheme }: AppTheme) =>
       overflow: 'hidden',
       ...shadow(2, scheme),
     },
+    // Mit Aufteilung: Die Flächen reichen bis an den Rand, damit die
+    // antippbaren Bereiche groß genug sind.
+    splitCard: {
+      paddingVertical: 0,
+      paddingHorizontal: 0,
+      alignItems: 'stretch',
+    },
+    totalArea: {
+      alignItems: 'center',
+      paddingTop: Spacing.md,
+      paddingBottom: Spacing.xs,
+      paddingHorizontal: Spacing.sm,
+    },
     count: {
       ...Typography.title1,
       fontSize: 32,
@@ -73,16 +127,28 @@ const createStyles = ({ c, scheme }: AppTheme) =>
       textAlign: 'center',
     },
     split: {
+      flexDirection: 'row',
       marginTop: Spacing.xs,
-      paddingTop: Spacing.xs,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: c.separator,
-      alignSelf: 'stretch',
-      alignItems: 'center',
     },
-    splitText: {
-      ...Typography.caption1,
-      color: c.textSecondary,
+    half: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: Spacing.sm,
+    },
+    divider: {
+      width: StyleSheet.hairlineWidth,
+      backgroundColor: c.separator,
+    },
+    splitCount: {
+      ...Typography.title3,
+      color: c.text,
       fontVariant: ['tabular-nums'],
+    },
+    splitLabel: {
+      ...Typography.caption2,
+      color: c.textSecondary,
+      textAlign: 'center',
     },
   });

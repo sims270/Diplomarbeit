@@ -16,6 +16,8 @@ import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showConfirm, showToast } from '@/lib/alert';
+import { PalletExchangePicker } from '@/components/PalletExchangePicker';
+import { setExternalOrderPallets } from '@/app/services/externalOrderService';
 import { dateToTimeString, formatDateRange, timestampToGerman } from '@/lib/dateFormat';
 import { companyOf, formatStopTermin } from '@/lib/extraStops';
 import { openRoute } from '@/lib/maps';
@@ -86,6 +88,12 @@ export default function ExternalOrderDetailScreen() {
   const handleComplete = () => {
     if (!order) return;
 
+    // Tauschpaletten zuerst — die Datenbank lehnt sonst ab.
+    if (order.palletExchange && order.palletsExchanged === null) {
+      showAlert(t('common', 'error'), t('pallets', 'missingBeforeComplete'));
+      return;
+    }
+
     showConfirm(
       t('driverOrderDetail', 'completeConfirmTitle'),
       t('externalDriver', 'completeConfirmMessage'),
@@ -98,7 +106,10 @@ export default function ExternalOrderDetailScreen() {
         } catch (error) {
           const message =
             error instanceof Error ? error.message : t('driverOrderDetail', 'alertCompleteFailed');
-          showAlert(t('common', 'error'), message);
+          showAlert(
+            t('common', 'error'),
+            message === 'ORDER_PALLETS_MISSING' ? t('pallets', 'missingBeforeComplete') : message
+          );
         } finally {
           setIsCompleting(false);
         }
@@ -466,6 +477,22 @@ export default function ExternalOrderDetailScreen() {
             </View>
           )}
         </View>
+
+        {/* Nur wenn der Chef "Tauschpaletten" angehakt hat. Die Funktion gibt
+            nichts zurück (keine Preise für den fremden Fahrer), also neu laden. */}
+        {order.palletExchange ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t('pallets', 'sectionTitle')}</Text>
+            <PalletExchangePicker
+              value={order.palletsExchanged}
+              editable={!isCompleted}
+              onSelect={async (count) => {
+                await setExternalOrderPallets(order.id, count);
+                setOrder((await getMyOrder(order.id)) ?? null);
+              }}
+            />
+          </View>
+        ) : null}
 
         {order.notes ? (
           <View style={styles.section}>

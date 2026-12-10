@@ -53,6 +53,10 @@ export interface ExternalDriverOrder {
   confirmedAt: string | null;
   /** 'app' = vom fremden Fahrer selbst, 'boss' = vom Chef eingetragen. */
   confirmedVia: 'app' | 'boss' | null;
+  /** Werden Europaletten getauscht? (20261210140000_pallet_exchange.sql) */
+  palletExchange: boolean;
+  /** Getauschte Europaletten: 0 = keine, null = noch nicht eingetragen. */
+  palletsExchanged: number | null;
 }
 
 /** So lange nach der Bestätigung ist ein Rücktritt möglich. */
@@ -110,6 +114,8 @@ function rowToOrder(row: any): ExternalDriverOrder {
     driverName: row.driver_name ?? '',
     confirmedAt: row.confirmed_at ?? null,
     confirmedVia: row.confirmed_via ?? null,
+    palletExchange: row.pallet_exchange === true,
+    palletsExchanged: row.pallets_exchanged ?? null,
   };
 }
 

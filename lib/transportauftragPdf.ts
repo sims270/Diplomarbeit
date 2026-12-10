@@ -229,6 +229,11 @@ export function buildTransportauftragHtml(order: ExternalOrder): string {
   // toLocaleDateString('de-AT') ließe sie weg ("5.10.2026").
   const today = isoToGerman(dateToIso(new Date()));
   const cargo = place(order.cargoDescription, order.loadingMeters);
+  // Nur wenn der Chef "Tauschpaletten" angehakt hat: Der Frächter soll es
+  // vorher wissen (20261210140000_pallet_exchange.sql).
+  const pallets = order.palletExchange
+    ? fieldRow('Tauschpaletten:', escapeHtml('Ja, Europaletten'), { boldLabel: true })
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="de">
@@ -259,6 +264,7 @@ ${PDF_STYLES}
     ${extraStopsPdfRows(order.extraLoadingStops, 'loading', order.loadingCompany)}
     ${fieldRow('Referenznummer:', lines(order.loadingNumber), { gap: 2 })}
     ${fieldRow('Ladegut:', cargo, { gap: 1 })}
+    ${pallets}
     ${fieldRow('Entladetermin:', escapeHtml(unloadingUntil), { gap: 2, bold: true })}
     ${fieldRow('Entladestelle:', place(order.unloadingCompany, order.unloadingAddress), { gap: 2 })}
     ${extraStopsPdfRows(order.extraUnloadingStops, 'unloading', order.unloadingCompany)}

@@ -4,11 +4,13 @@ import {
   getOrderById,
   getSuggestedStartOdometer,
   saveOrderOdometer,
+  setOrderPallets,
   type OdometerReadings,
   type Order,
 } from '@/app/services/orderService';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { OrderDocuments } from '@/components/OrderDocuments';
+import { PalletExchangePicker } from '@/components/PalletExchangePicker';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
 import { Colors, Layout, Spacing, Typography } from '@/constants/theme';
@@ -259,6 +261,13 @@ export default function DriverOrderDetailScreen() {
   const handleComplete = () => {
     if (!order) return;
 
+    // Tauschpaletten zuerst: Die Datenbank lehnt sonst mit
+    // ORDER_PALLETS_MISSING ab (20261210140000_pallet_exchange.sql).
+    if (order.palletExchange && order.palletsExchanged === null) {
+      showAlert(t('common', 'error'), t('pallets', 'missingBeforeComplete'));
+      return;
+    }
+
     // Beim Beilader lassen sich der einzelnen Ladung keine Kilometer
     // zuordnen — dort wird gar nicht erst danach gefragt, und es geht
     // nichts zu prüfen. Bei einer Komplettladung sind alle drei
@@ -308,6 +317,7 @@ export default function DriverOrderDetailScreen() {
           const known: Record<string, string> = {
             ORDER_ALREADY_COMPLETED: t('driverOrderDetail', 'alertAlreadyCompleted'),
             ORDER_KM_TOO_HIGH: t('driverOrderDetail', 'alertKmTooHigh'),
+            ORDER_PALLETS_MISSING: t('pallets', 'missingBeforeComplete'),
           };
           showAlert(
             t('common', 'error'),
@@ -463,6 +473,19 @@ export default function DriverOrderDetailScreen() {
             )
           )}
         </View>
+
+        {/* Nur wenn der Chef "Tauschpaletten" angehakt hat. Auswahl
+            speichert sofort; nach dem Abschließen nur noch zum Nachlesen. */}
+        {order.palletExchange ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{t('pallets', 'sectionTitle')}</Text>
+            <PalletExchangePicker
+              value={order.palletsExchanged}
+              editable={order.status !== 'completed'}
+              onSelect={async (count) => setOrder(await setOrderPallets(order.id, count))}
+            />
+          </View>
+        ) : null}
 
         {/* Kilometer: bei einer Komplettladung vor dem Abschließen
             einzutragen, danach nur noch zum Nachlesen. Beim Beilader

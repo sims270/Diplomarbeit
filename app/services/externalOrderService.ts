@@ -104,6 +104,23 @@ export interface ExternalOrder {
   withdrawnAt: string | null;
   /** Name des Zugangs, der zurückgetreten ist. */
   withdrawnByLabel: string;
+  /**
+   * Wann der Chef eingetragen hat, dass der CMR per E-Mail kam, statt über
+   * die App (20261210130000_cmr_by_email.sql); null = nicht per E-Mail.
+   * Setzt nur der Chef, unabhängig vom Formular (setExternalOrderCmrByEmail).
+   */
+  cmrByEmailAt: string | null;
+  /**
+   * Haken des Chefs: Werden Europaletten getauscht? Dann trägt der Fahrer
+   * die Anzahl ein (20261210140000_pallet_exchange.sql).
+   */
+  palletExchange: boolean;
+  /**
+   * Getauschte Europaletten: 0 = keine getauscht, null = noch nicht
+   * eingetragen. Gesetzt nur über set_order_pallets / set_external_order_pallets,
+   * nie über das Formular.
+   */
+  palletsExchanged: number | null;
 }
 
 /**
@@ -133,6 +150,8 @@ export type ExternalOrderFields = Omit<
   | 'confirmedVia'
   | 'withdrawnAt'
   | 'withdrawnByLabel'
+  | 'cmrByEmailAt'
+  | 'palletsExchanged'
 >;
 
 // external_orders.loading_date/unloading_date are real `date` columns —
@@ -197,6 +216,9 @@ function rowToOrder(row: any): ExternalOrder {
     confirmedVia: row.confirmed_via ?? null,
     withdrawnAt: row.withdrawn_at ?? null,
     withdrawnByLabel: row.withdrawn_by_label ?? '',
+    cmrByEmailAt: row.cmr_by_email_at ?? null,
+    palletExchange: row.pallet_exchange === true,
+    palletsExchanged: row.pallets_exchanged ?? null,
   };
 }
 
@@ -238,7 +260,10 @@ function fieldsToRow(data: ExternalOrderFields): Record<string, unknown> {
     client_address: data.clientCompany.trim() ? data.clientAddress.trim() : '',
     credit_note: data.creditNote,
     customer_price: parseAmount(data.customerPrice),
+    pallet_exchange: data.palletExchange,
   };
+  // Ohne Tauschpaletten auch keine Anzahl (wie in orderService.fieldsToRow).
+  if (!data.palletExchange) row.pallets_exchanged = null;
 
   if (data.orderNr.trim()) {
     row.order_nr = data.orderNr.trim();
@@ -318,6 +343,37 @@ export async function markExternalOrderCompleted(id: string): Promise<ExternalOr
   const current = await getExternalOrderById(id);
   if (!current) throw new Error('Fremdauftrag nicht gefunden.');
   return current;
+}
+
+/**
+ * Getauschte Europaletten eintragen (0 = keine) — für Chef und fremden
+ * Fahrer dieselbe Funktion; wer was darf, prüft die Datenbank.
+ */
+export async function setExternalOrderPallets(id: string, count: number): Promise<void> {
+  const { error } = await supabase.rpc('set_external_order_pallets', {
+    order_id: id,
+    p_count: count,
+  });
+  if (error) throw new Error(error.message);
+}
+
+/** Vermerk "CMR per E-Mail erhalten" eintragen (jetzt) oder zurücknehmen. */
+export async function setExternalOrderCmrByEmail(
+  id: string,
+  received: boolean
+): Promise<ExternalOrder> {
+  const now = new Date().toISOString();
+  const { data: row, error } = await supabase
+    .from('external_orders')
+    .update({ cmr_by_email_at: received ? now : null, updated_at: now })
+    .eq('id', id)
+    .select('*')
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  // Verweigert RLS das Update, kommt kein Fehler, nur keine Zeile zurück.
+  if (!row) throw new Error('Fremdauftrag nicht gefunden.');
+  return rowToOrder(row);
 }
 
 export async function updateExternalOrder(

@@ -36,7 +36,7 @@ export function ReminderGroups({ reminders, variant, newKeys, onChanged }: Remin
 
   // Titel und Zähltext je Art — dieselben Texte wie die bisherigen Hinweise.
   const texts: Record<
-    Exclude<ReminderKind, 'expiredAccess'>,
+    Exclude<ReminderKind, 'expiredAccess' | 'expiringAccess'>,
     {
       title: string;
       /** Icon vor dem Titel — bisher stand hier ein Emoji. */
@@ -92,13 +92,14 @@ export function ReminderGroups({ reminders, variant, newKeys, onChanged }: Remin
         const items = reminders.filter((r) => r.kind === kind);
         if (items.length === 0) return null;
 
-        if (kind === 'expiredAccess') {
+        if (kind === 'expiredAccess' || kind === 'expiringAccess') {
           return (
             <ExpiredAccessCard
               key={kind}
-              accesses={items
-                .map((r) => r.access)
-                .filter((a): a is ExternalAccess => a !== undefined)}
+              mode={kind === 'expiringAccess' ? 'expiring' : 'expired'}
+              entries={items
+                .filter((r): r is Reminder & { access: ExternalAccess } => r.access !== undefined)
+                .map((r) => ({ access: r.access, openOrderNrs: r.openOrderNrs }))}
               onChanged={onChanged}
             />
           );

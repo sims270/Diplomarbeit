@@ -1,4 +1,5 @@
 import { dateToIso, isoToDate } from '@/lib/dateFormat';
+import { fetchAll } from '@/lib/fetchAll';
 import { supabase } from '@/lib/supabase';
 import { isValidUsername } from '@/lib/username';
 
@@ -207,6 +208,67 @@ export async function getExpiredAccesses(): Promise<ExternalAccess[]> {
   return (await getAccesses()).filter((access) => !access.isActive);
 }
 
+/** So viele Tage vor dem Ablauf warnt die Erinnerung "läuft bald ab". */
+export const EXPIRY_WARNING_DAYS = 3;
+
+export interface ExpiringAccess {
+  access: ExternalAccess;
+  /** Nummern der zugewiesenen, noch nicht erledigten Fremdaufträge. */
+  openOrderNrs: string[];
+}
+
+/**
+ * Zugänge, die in den nächsten EXPIRY_WARNING_DAYS Tagen ablaufen und noch
+ * einen offenen Auftrag haben. Ohne offenen Auftrag darf ein Zugang ruhig
+ * ablaufen — dann gäbe es nur unnötige Erinnerungen.
+ */
+export async function getExpiringAccesses(
+  /** Schon geladene Zugänge, damit die Erinnerungen sie nicht doppelt holen. */
+  accesses?: ExternalAccess[]
+): Promise<ExpiringAccess[]> {
+  const lastWarnDay = addDays(todayIso(), EXPIRY_WARNING_DAYS);
+  const expiring = (accesses ?? (await getAccesses())).filter(
+    (access) => access.isActive && access.expiresOn <= lastWarnDay
+  );
+  if (expiring.length === 0) return [];
+
+  const openOrders = await fetchAll<{ order_nr: string; assigned_external_user_id: string }>(
+    (from, to) =>
+      supabase
+        .from('external_orders')
+        .select('id, order_nr, assigned_external_user_id')
+        .in('assigned_external_user_id', expiring.map((access) => access.userId))
+        .neq('status', 'completed')
+        .order('id')
+        .range(from, to)
+  );
+
+  return expiring
+    .map((access) => ({
+      access,
+      openOrderNrs: openOrders
+        .filter((order) => order.assigned_external_user_id === access.userId)
+        .map((order) => order.order_nr),
+    }))
+    .filter((entry) => entry.openOrderNrs.length > 0);
+}
+
+/**
+ * Bis wann ein Zugang für diesen Auftrag gelten sollte: eine Woche nach dem
+ * (letzten) Entladetag, wie beim Anlegen (suggestExpiresOn). null, wenn der
+ * Zugang schon lang genug gilt oder kein Entladedatum eingetragen ist.
+ */
+export function neededExpiresOn(
+  access: ExternalAccess,
+  unloadingDate: string,
+  unloadingDateUntil?: string
+): string | null {
+  const lastUnloadingDay = unloadingDateUntil || unloadingDate;
+  if (!lastUnloadingDay) return null;
+  const needed = addDays(lastUnloadingDay, DEFAULT_ACCESS_DAYS);
+  return access.expiresOn < needed ? needed : null;
+}
+
 /** Fehlerkennung aus get-external-driver-password: Schlüssel passt nicht. */
 export const PASSWORD_UNREADABLE = 'EXTERNAL_PASSWORD_UNREADABLE';
 
@@ -299,12 +361,15 @@ export async function assignOrder(orderId: string, userId: string | null): Promi
 export async function extendAccess(access: ExternalAccess, days: number): Promise<string> {
   const today = todayIso();
   const start = access.expiresOn > today ? access.expiresOn : today;
-  const expiresOn = addDays(start, days);
+  return extendAccessTo(access.userId, addDays(start, days));
+}
 
+/** Setzt "gültig bis" auf ein bestimmtes Datum, z. B. passend zu einem Auftrag. */
+export async function extendAccessTo(userId: string, expiresOn: string): Promise<string> {
   const { data, error } = await supabase
     .from('external_driver_accounts')
     .update({ expires_on: expiresOn })
-    .eq('user_id', access.userId)
+    .eq('user_id', userId)
     .select('user_id');
 
   if (error) throw new Error(error.message);

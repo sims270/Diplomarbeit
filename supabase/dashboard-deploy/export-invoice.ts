@@ -177,13 +177,17 @@ interface OrderRow {
   client_address: string;
   /** true = Fremdauftrag (external_orders), sonst eigener Auftrag (orders). */
   external: boolean;
+  /** Tauschpaletten angehakt (20261210140000_pallet_exchange.sql). */
+  pallet_exchange: boolean;
+  /** Getauschte Europaletten: 0 = keine, null = nicht eingetragen. */
+  pallets_exchanged: number | null;
 }
 
 /** Die Spalten gibt es in orders und external_orders gleichermaßen. */
 const ORDER_COLUMNS =
   "id, order_nr, status, loading_date, loading_company, loading_address, loading_meters, " +
   "cargo_description, unloading_date, unloading_company, unloading_address, client_company, client_address, " +
-  "extra_loading_stops, extra_unloading_stops";
+  "extra_loading_stops, extra_unloading_stops, pallet_exchange, pallets_exchanged";
 
 /**
  * Der Rechnungskopf, wie er in public.invoices steht — jedes Feld
@@ -289,7 +293,10 @@ const PAGE_SETUP = {
  * steht. Kopf: Name bei 45 mm, Anschrift und Rechnungsblock im Abstand von
  * 4,8 mm, Tabellenkopf bei 80 mm, erste Position bei 86 mm.
  */
-const HEAD_PT = { title: 16, gap: 13.6, line: 13.6, tableHead: 15.6, afterTableHead: 4.5 };
+// line 15 statt 13,6: Empfänger in Arial 12 braucht etwas mehr Höhe, sonst
+// schneidet Excel die Unterlängen ab. Der Name bleibt bei 45 mm, der
+// Tabellenkopf rutscht dadurch nur rund 2,5 mm nach unten.
+const HEAD_PT = { title: 16, gap: 13.6, line: 15, tableHead: 15.6, afterTableHead: 4.5 };
 /** Zeilen der Positionen und Summen — 4,2 mm wie auf der Musterrechnung. */
 const LINE_PT = 12;
 /** Abstand zwischen zwei Positionen und vor den Summen. */
@@ -421,30 +428,61 @@ function weisungText(firstAddress: string, extraStops: unknown): string {
 }
 
 /**
- * Länderkürzel aus einer Ortsangabe: "A-8770 Musterdorf" → "A",
- * "D-58762 Altena" → "D".
- *
- * Auf der Rechnung steht es vor der Kundennummer ("D 000123"); gespeichert
- * ist in site_companies.bmd_kto_nr nur die nackte Kontonummer aus BMD. Ohne
- * Kürzel in der Anschrift bleibt es weg, statt "A" zu unterstellen — eine
- * falsche Länderkennung auf einer Rechnung wäre schlimmer als gar keine.
+ * Die Kundennummer ist die BMD-Kontonummer, so wie sie in
+ * site_companies.bmd_kto_nr steht — ohne Länderkürzel davor (Vorgabe der
+ * Firma, Dezember 2026). Ist die Spalte numerisch, liefert PostgREST eine
+ * Zahl; String() fängt beide Fälle ab.
  */
-function countryCode(town: string): string {
-  const match = town.trim().match(/^([A-Za-z]{1,3})-/);
-  return match ? match[1].toUpperCase() : "";
+function buildKundennummer(bmdKtoNr: unknown): string {
+  return bmdKtoNr === null || bmdKtoNr === undefined ? "" : String(bmdKtoNr).trim();
 }
 
 /**
- * "D 000123" — Länderkürzel der Anschrift plus BMD-Kontonummer. Ist die
- * Spalte numerisch, liefert PostgREST eine Zahl; String() fängt beide
- * Fälle ab.
+ * Ungefähre Breite eines Texts in Arial, in Punkt. Genau messen kann die
+ * Function nicht (keine Schrift auf dem Server); die Breiten je Zeichen
+ * sind die Arial-Werte in Tausendstel der Schriftgröße, gerundet. Reicht,
+ * um zu entscheiden, ob eine Lade-/Entladestelle in eine Zeile passt.
  */
-function buildKundennummer(bmdKtoNr: unknown, town: string): string {
-  const nummer = bmdKtoNr === null || bmdKtoNr === undefined ? "" : String(bmdKtoNr).trim();
-  if (!nummer) return "";
+const ARIAL_WIDTHS: Record<string, number> = {
+  " ": 278, ".": 278, ",": 278, ":": 278, ";": 278, "!": 278, "/": 278, "'": 191,
+  "-": 333, "(": 333, ")": 333, "&": 667,
+  i: 222, j: 222, l: 222, f: 278, t: 278, r: 333,
+  c: 500, k: 500, s: 500, v: 500, x: 500, y: 500, z: 500,
+  m: 833, w: 722,
+  I: 278, J: 500, L: 556, F: 611, T: 611, Z: 611,
+  C: 722, D: 722, H: 722, N: 722, R: 722, U: 722,
+  G: 778, O: 778, Q: 778, M: 833, W: 944,
+};
+function arialWidthPt(text: string, size = 10): number {
+  let units = 0;
+  for (const char of text) {
+    const plain = char.normalize("NFD")[0];
+    units += ARIAL_WIDTHS[plain] ??
+      (/[A-Z]/.test(plain) ? 667 : 556); // übrige Groß- bzw. Kleinbuchstaben, Ziffern
+  }
+  return (units / 1000) * size;
+}
 
-  const code = countryCode(town);
-  return code ? `${code} ${nummer}` : nummer;
+/**
+ * Platz für Lade-/Entladestelle: Spalten C und D (78,7 mm = 223 pt), etwas
+ * Luft vor dem "€". Längeres liefe sonst in die Preisspalte.
+ */
+const PLACE_MAX_PT = 215;
+
+/**
+ * Lade-/Entladestelle auf zwei Zeilen, wie auf der Musterrechnung: Passt
+ * "Firma, Ort" in eine Zeile, steht darunter "am <Datum>". Sonst wird nach
+ * dem letzten Beistrich geteilt — "Firma," oben, "Ort am <Datum>" darunter.
+ * Immer genau zwei Zeilen, damit die Seitenrechnung gleich bleibt.
+ */
+function placeLines(place: string | null, datum: string): [string, string] {
+  const text = (place ?? "").trim();
+  const am = datum ? `am ${datum}` : "";
+  if (arialWidthPt(text) <= PLACE_MAX_PT) return [text, am];
+
+  const comma = text.lastIndexOf(",");
+  if (comma === -1) return [text, am];
+  return [text.slice(0, comma + 1), [text.slice(comma + 1).trim(), am].filter(Boolean).join(" ")];
 }
 
 /**
@@ -615,8 +653,19 @@ async function loadCompletedOrders(
  * Position aus dem Auftrag vorbefüllt. Der Preis kommt aus order_prices bzw.
  * external_orders.customer_price; ohne Eintrag bleibt er leer.
  */
+/**
+ * Zusatzzeile über "pauschal": "10 Stk. Europaletten getauscht", wenn der
+ * Fahrer welche getauscht hat. Bei "keine getauscht" oder ohne
+ * Tauschpaletten bleibt sie leer. Im Formular wie bisher änderbar.
+ */
+function palletLine(order: OrderRow): string | null {
+  const count = order.pallet_exchange ? Number(order.pallets_exchanged) : 0;
+  return count > 0 ? `${count} Stk. Europaletten getauscht` : null;
+}
+
 function itemPrefill(order: OrderRow, preis: string | number | null) {
   return {
+    zusatztext: palletLine(order),
     position_datum: order.loading_date,
     bezeichnung: buildDescription(order.cargo_description, order.loading_meters),
     transportnr: order.order_nr,
@@ -696,7 +745,7 @@ async function prefillInvoice(adminClient: SupabaseClient, invoiceId: string): P
         empfaenger_name: billTo,
         empfaenger_strasse: recipient.street,
         empfaenger_ort: recipient.town,
-        kundennummer: buildKundennummer(customer?.bmd_kto_nr, recipient.town),
+        kundennummer: buildKundennummer(customer?.bmd_kto_nr),
         uid_nummer: customer?.uid_nummer ?? "",
         ust_satz: invoice.ust_satz ?? MWST_SATZ,
         zahlungsziel: invoice.zahlungsziel ?? ZAHLUNGSZIEL,
@@ -1031,8 +1080,10 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
     used = 0;
     itemsOnPage = 0;
 
+    // Empfänger in Arial 12, rechter Block in Arial 11 — wie auf der
+    // Musterrechnung angemerkt. Positionen und Summen bleiben Arial 10.
     const title = addRow(HEAD_PT.title, { a: name, d: "R e c h n u n g" });
-    title.getCell("a").font = { ...BASE_FONT, size: 11 };
+    title.getCell("a").font = { ...BASE_FONT, size: 12 };
     title.getCell("d").font = { ...BASE_FONT, size: 13, bold: true };
 
     addRow(HEAD_PT.gap);
@@ -1046,6 +1097,9 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
     const left = [street, town, country, "", ""];
     right.forEach(([label, value], i) => {
       const row = addRow(HEAD_PT.line, { a: left[i], d: label, f: value });
+      row.getCell("a").font = { ...BASE_FONT, size: 12 };
+      row.getCell("d").font = { ...BASE_FONT, size: 11 };
+      row.getCell("f").font = { ...BASE_FONT, size: 11 };
       row.getCell("f").alignment = { horizontal: "right" };
       if (i === 1) row.getCell("f").numFmt = "dd.mm.yyyy";
     });
@@ -1057,8 +1111,9 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
 
   /** "Übertrag:" mit der Summe bisher — am Ende einer Seite und oben auf der nächsten. */
   function writeCarry(amount: number) {
-    const row = addRow(LINE_PT, { d: "Übertrag:" });
-    row.getCell("d").font = { ...BASE_FONT, bold: true };
+    // Links unter "Datum", wie "Nettobetrag gesamt:".
+    const row = addRow(LINE_PT, { a: "Übertrag:" });
+    row.getCell("a").font = { ...BASE_FONT, bold: true };
     money(row, amount);
     row.getCell("f").font = { ...BASE_FONT, bold: true };
     return row;
@@ -1068,7 +1123,8 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   function newPage(carried: number) {
     addRow(GAP_PT);
     const carry = writeCarry(carried);
-    carry.getCell("f").border = { top: { style: "thin" }, bottom: { style: "thin" } };
+    // Nur der Strich über dem Betrag; darunter keiner.
+    carry.getCell("f").border = { top: { style: "thin" } };
     carry.addPageBreak();
     writeHeader();
     writeCarry(carried);
@@ -1093,22 +1149,26 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
 
     push({ a: toExcelDate(item.position_datum), b: item.bezeichnung ?? "" }, (row) => {
       row.getCell("a").numFmt = "dd.mm.yyyy";
+      // Excel stellt ein Datum sonst rechtsbündig; es gehört unter "Datum".
+      row.getCell("a").alignment = { horizontal: "left" };
       row.getCell("b").font = { ...BASE_FONT, bold: true };
     });
 
-    // Ohne Transportnummer bleibt die Zeile leer, statt ein nacktes
-    // "Transportnr." zu drucken.
-    const transportnr = item.transportnr?.trim();
-    push({ b: transportnr ? `Transportnr. ${transportnr}` : "" }, (row) => {
+    // Nur die Nummer selbst, ohne "Transportnr." davor: Sie bringt ihre
+    // Bezeichnung meist schon mit ("Tour Nr. 0079586", "Tournummer TM000405").
+    const transportnr = item.transportnr?.trim() ?? "";
+    push({ b: transportnr }, (row) => {
       row.getCell("b").font = { ...BASE_FONT, bold: true };
     });
 
     const ladeDatum = toGermanDate(item.ladedatum);
     const entladeDatum = toGermanDate(item.entladedatum);
-    push({ b: "Ladestelle:", c: item.ladestelle ?? "" });
-    push({ c: ladeDatum ? `am ${ladeDatum}` : "" });
-    push({ b: "Entladestelle:", c: item.entladestelle ?? "" });
-    push({ c: entladeDatum ? `am ${entladeDatum}` : "" });
+    const [lade1, lade2] = placeLines(item.ladestelle, ladeDatum);
+    const [entlade1, entlade2] = placeLines(item.entladestelle, entladeDatum);
+    push({ b: "Ladestelle:", c: lade1 });
+    push({ c: lade2 });
+    push({ b: "Entladestelle:", c: entlade1 });
+    push({ c: entlade2 });
 
     const zusatz = (item.zusatztext ?? "").trim();
     if (zusatz) push({ b: zusatz });

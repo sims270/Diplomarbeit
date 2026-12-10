@@ -16,17 +16,25 @@ import {
 } from '@/app/services/externalDriverAccessService';
 
 interface ExpiredAccessCardProps {
-  accesses: ExternalAccess[];
+  /**
+   * 'expired': schon gesperrt, verlängern oder löschen.
+   * 'expiring': läuft in wenigen Tagen ab und hat noch offene Aufträge, nur
+   * verlängern — Löschen nähme dem Fahrer den laufenden Auftrag weg.
+   */
+  mode: 'expired' | 'expiring';
+  entries: { access: ExternalAccess; openOrderNrs?: string[] }[];
   /** Nach Verlängern oder Löschen — die Liste neu laden. */
   onChanged: () => void | Promise<void>;
 }
 
 /**
- * Abgelaufene Zugänge fremder Fahrer. Sie sind schon gesperrt; hier
- * entscheidet der Chef, ob gelöscht oder verlängert wird. Steht auf dem
- * Dashboard und auf der Erinnerungsseite (app/chef/reminders.tsx).
+ * Abgelaufene und bald ablaufende Zugänge fremder Fahrer. Abgelaufene sind
+ * schon gesperrt; hier entscheidet der Chef, ob gelöscht oder verlängert
+ * wird. Steht auf dem Dashboard und auf der Erinnerungsseite
+ * (app/chef/reminders.tsx).
  */
-export function ExpiredAccessCard({ accesses, onChanged }: ExpiredAccessCardProps) {
+export function ExpiredAccessCard({ mode, entries, onChanged }: ExpiredAccessCardProps) {
+  const isExpiring = mode === 'expiring';
   const styles = useThemedStyles(createStyles);
   const { c } = useAppTheme();
   const { t } = useTranslation();
@@ -70,36 +78,46 @@ export function ExpiredAccessCard({ accesses, onChanged }: ExpiredAccessCardProp
   return (
     <View style={styles.card}>
       <Text style={styles.title}>
-        <MaterialIcons name="vpn-key" size={17} /> {t('externalAccess', 'expiredCardTitle')}
+        <MaterialIcons name="vpn-key" size={17} />{' '}
+        {t('externalAccess', isExpiring ? 'expiringCardTitle' : 'expiredCardTitle')}
       </Text>
-      <Text style={styles.text}>{t('externalAccess', 'expiredCardHint')}</Text>
+      <Text style={styles.text}>
+        {t('externalAccess', isExpiring ? 'expiringCardHint' : 'expiredCardHint')}
+      </Text>
 
-      {accesses.map((access) => (
+      {entries.map(({ access, openOrderNrs }) => (
         <View key={access.userId} style={styles.row}>
           <Text style={styles.name}>
             {access.label} ({access.username})
           </Text>
           <Text style={styles.meta}>
-            {`${t('externalAccess', 'expiredOn')} ${isoToGerman(access.expiresOn)} · ${
-              access.orderCount === 1
-                ? t('externalAccess', 'orderCountOne')
-                : `${access.orderCount} ${t('externalAccess', 'orderCountMany')}`
-            }`}
+            {isExpiring
+              ? `${t('externalAccess', 'validUntil')} ${isoToGerman(access.expiresOn)} · ${t(
+                  'externalAccess',
+                  'openOrders'
+                )} ${(openOrderNrs ?? []).map((nr) => `Nr. ${nr}`).join(', ')}`
+              : `${t('externalAccess', 'expiredOn')} ${isoToGerman(access.expiresOn)} · ${
+                  access.orderCount === 1
+                    ? t('externalAccess', 'orderCountOne')
+                    : `${access.orderCount} ${t('externalAccess', 'orderCountMany')}`
+                }`}
           </Text>
           <ExtendAccessOptions
             onExtend={(days) => handleExtendAccess(access, days)}
             disabled={busyAccessId === access.userId}
           />
           <View style={styles.buttons}>
-            <FluidPressable
-              style={styles.deleteButton}
-              onPress={() => handleDeleteAccess(access)}
-              disabled={busyAccessId === access.userId}
-            >
-              <Text style={styles.deleteButtonText}>
-                {t('externalAccess', 'deleteConfirmButton')}
-              </Text>
-            </FluidPressable>
+            {!isExpiring && (
+              <FluidPressable
+                style={styles.deleteButton}
+                onPress={() => handleDeleteAccess(access)}
+                disabled={busyAccessId === access.userId}
+              >
+                <Text style={styles.deleteButtonText}>
+                  {t('externalAccess', 'deleteConfirmButton')}
+                </Text>
+              </FluidPressable>
+            )}
             {busyAccessId === access.userId && <ActivityIndicator color={c.tint} />}
           </View>
         </View>

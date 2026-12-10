@@ -25,6 +25,7 @@ import { type AppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showToast } from '@/lib/alert';
+import { offerAccessExtension } from '@/lib/offerAccessExtension';
 import { loadDraft, newDraftKey } from '@/lib/orderDrafts';
 import { describeSavedPdf } from '@/lib/orderPdfFile';
 import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
@@ -170,6 +171,13 @@ export default function NewExternalOrderScreen() {
           return;
         }
         await assignOrder(order.id, effectiveChoice);
+        // Der Dialog liegt über allen Bildschirmen (FeedbackHost) und
+        // bleibt auch nach router.back() stehen.
+        offerAccessExtension(
+          activeAccesses.find((access) => access.userId === effectiveChoice),
+          order,
+          t
+        );
       } catch (error) {
         // Der Auftrag steht schon. Nicht auf diesem Bildschirm bleiben —
         // ein zweites Speichern legte ihn doppelt an.
@@ -207,6 +215,7 @@ export default function NewExternalOrderScreen() {
             onUsernameChange={setUsername}
             expiresOn={effectiveExpiresOn(fields)}
             onExpiresOnChange={setExpiresOn}
+            orderUnloading={fields}
           />
         </>
       ) : null}

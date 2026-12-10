@@ -7,7 +7,14 @@ import { StyleSheet, Text, View } from 'react-native';
  * und "✓ Angenommen". Umrandet statt gefüllt, damit es nicht mit dem Status
  * verwechselt wird.
  */
-export function SecondaryBadge({ label, tone }: { label: string; tone: 'billed' | 'accepted' }) {
+export function SecondaryBadge({
+  label,
+  tone,
+}: {
+  label: string;
+  /** 'neutral' sieht aus wie 'billed' — für reine Vermerke wie "CMR per E-Mail". */
+  tone: 'billed' | 'accepted' | 'neutral';
+}) {
   const styles = useThemedStyles(createStyles);
   return (
     <View style={[styles.badge, tone === 'accepted' ? styles.accepted : styles.billed]}>

@@ -5,6 +5,7 @@ import {
   assignOrder as assignExternalOrder,
   type ExternalAccess,
   getAccesses,
+  neededExpiresOn,
 } from '@/app/services/externalDriverAccessService';
 import {
   type ExternalOrder,
@@ -30,11 +31,12 @@ import { listDrafts } from '@/lib/orderDrafts';
 import { matchesSearch, parseSearch } from '@/lib/orderSearch';
 import { OrderSearchField } from '@/components/OrderSearchField';
 import { showAlert, showToast } from '@/lib/alert';
-import { formatDateRange, timestampToGermanDate } from '@/lib/dateFormat';
+import { formatDateRange, isoToGerman, timestampToGermanDate } from '@/lib/dateFormat';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { currentMonth } from '@/lib/month';
 import { ALL_PERIOD, isOrderInPeriod, isOrderPeriod } from '@/lib/orderPeriod';
+import { offerAccessExtension } from '@/lib/offerAccessExtension';
 import { OrderPeriodFilter } from '@/components/OrderPeriodFilter';
 import {
   ActivityIndicator,
@@ -75,12 +77,14 @@ export default function OrdersListScreen() {
 
   // Aufträge des gewählten Zeitraums, standardmäßig des laufenden Monats.
   // Von einer Kachel des Dashboards kommen Status und dort gewählter Zeitraum
-  // mit (app/chef/(tabs)/index.tsx); ohne Parameter alle Status.
-  const params = useLocalSearchParams<{ status?: string; period?: string }>();
+  // mit (app/chef/(tabs)/index.tsx); ohne Parameter alle Status. Von einer
+  // Kachel-Hälfte kommt zusätzlich die Art: nur eigene oder nur fremde.
+  const params = useLocalSearchParams<{ status?: string; period?: string; kind?: string }>();
   const [period, setPeriod] = useState(() =>
     isOrderPeriod(params.period) ? params.period : currentMonth()
   );
   const statusFilter = params.status ?? null;
+  const kindFilter = params.kind === 'own' || params.kind === 'external' ? params.kind : null;
 
   // Suche: durchsucht alle Zeiträume, solange etwas im Feld steht — sonst
   // fände man einen Auftrag aus einem anderen Monat nie.
@@ -88,7 +92,8 @@ export default function OrdersListScreen() {
   const searchWords = useMemo(() => parseSearch(search), [search]);
   const isSearching = searchWords.length > 0;
   const showsExternalOrders =
-    statusFilter === 'pending' || statusFilter === 'assigned' || statusFilter === 'completed';
+    (statusFilter === 'pending' || statusFilter === 'assigned' || statusFilter === 'completed') &&
+    kindFilter !== 'own';
 
   // Von einer Kachel aus stehen auch die passenden Fremdaufträge in der
   // Liste — neueste zuerst, gemischt mit den eigenen.
@@ -132,7 +137,7 @@ export default function OrdersListScreen() {
     o.notes,
   ])(o), [o.loadingDate, o.loadingDateUntil, o.unloadingDate, o.unloadingDateUntil]);
 
-    const own = orders.filter(
+    const own = kindFilter === 'external' ? [] : orders.filter(
       (o) =>
         inPeriod(o) &&
         // Wie die Kachel: "unterwegs" steht unter "zugewiesen".
@@ -145,7 +150,7 @@ export default function OrdersListScreen() {
       (o) => externalOrderTileStatus(o) === statusFilter && inPeriod(o) && externalMatches(o)
     );
     return [...own, ...external].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [orders, externalOrders, period, statusFilter, showsExternalOrders, isSearching, searchWords, drivers]);
+  }, [orders, externalOrders, period, statusFilter, kindFilter, showsExternalOrders, isSearching, searchWords, drivers]);
 
   const loadOrders = useCallback(async () => {
     setLoadError(false);
@@ -216,10 +221,13 @@ export default function OrdersListScreen() {
       !!item.assignedExternalUserId &&
       !!item.confirmedAt;
     const billed = billedIds.has(item.id);
-    if (!accepted && !billed) return null;
+    // Der CMR kam per E-Mail statt über die App des fremden Fahrers.
+    const cmrByEmail = 'recipientCompany' in item && item.cmrByEmailAt !== null;
+    if (!accepted && !billed && !cmrByEmail) return null;
     return (
       <>
         {accepted && <SecondaryBadge tone="accepted" label={`✓ ${t('chefOrdersList', 'badgeAccepted')}`} />}
+        {cmrByEmail && <SecondaryBadge tone="neutral" label={`✉ ${t('chefOrdersList', 'badgeCmrByEmail')}`} />}
         {billed && <SecondaryBadge tone="billed" label={`€ ${t('chefOrdersList', 'badgeBilled')}`} />}
       </>
     );
@@ -266,11 +274,22 @@ export default function OrdersListScreen() {
   const assignOptions = isExternalSelection
     ? accesses
         .filter((access) => access.isActive)
-        .map((access) => ({
-          id: access.userId,
-          name: access.label ? `${access.label} · ${access.username}` : access.username,
-        }))
-    : drivers.map((driver) => ({ id: driver.id, name: driver.username }));
+        .map((access) => {
+          // Wie in ExternalAccessChooser: zu kurze Zugänge schon in der Auswahl markieren.
+          const needed = neededExpiresOn(
+            access,
+            (selectedOrder as ExternalOrder).unloadingDate,
+            (selectedOrder as ExternalOrder).unloadingDateUntil
+          );
+          return {
+            id: access.userId,
+            name: access.label ? `${access.label} · ${access.username}` : access.username,
+            warning: needed
+              ? t('externalAccess', 'tooShortForOrder').replace('{date}', isoToGerman(needed))
+              : null,
+          };
+        })
+    : drivers.map((driver) => ({ id: driver.id, name: driver.username, warning: null }));
 
   // Ein erledigter Fremdauftrag kann ohne Zugang gefahren worden sein: Dann
   // steht dort nur, dass es ein Fremdauftrag ist.
@@ -316,6 +335,14 @@ export default function OrdersListScreen() {
       setSelectedOrder(null);
       setSelectedDriver(null);
       showToast(`${t('chefDashboard', 'orderPrefix')} ${selectedOrder.orderNr} ${t('chefDashboard', 'alertAssignedSuccess')}`);
+      if (isExternalSelection) {
+        offerAccessExtension(
+          accesses.find((access) => access.userId === selectedDriver),
+          selectedOrder as ExternalOrder,
+          t,
+          loadAccesses
+        );
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : undefined;
       showAlert(t('common', 'error'), message);
@@ -341,7 +368,10 @@ export default function OrdersListScreen() {
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/chef'))}
           >
             <Text style={styles.statusFilterChipText}>
-              {getStatusFilterLabel(statusFilter)} <MaterialIcons name="close" size={14} />
+              {getStatusFilterLabel(statusFilter)}
+              {kindFilter !== null &&
+                ` · ${t('chefOrdersList', kindFilter === 'own' ? 'kindOwn' : 'kindExternal')}`}{' '}
+              <MaterialIcons name="close" size={14} />
             </Text>
           </FluidPressable>
         )}
@@ -543,7 +573,12 @@ export default function OrdersListScreen() {
                             <Text style={styles.driverRadioMark}>●</Text>
                           )}
                         </View>
-                        <Text style={styles.driverName}>{item.name}</Text>
+                        <View style={styles.driverText}>
+                          <Text style={styles.driverName}>{item.name}</Text>
+                          {item.warning ? (
+                            <Text style={styles.driverWarning}>{item.warning}</Text>
+                          ) : null}
+                        </View>
                       </FluidPressable>
                     )}
                   />
@@ -766,9 +801,13 @@ const createStyles = (theme: AppTheme) => {
       fontSize: 12,
       lineHeight: 14,
     },
-    driverName: {
-      ...u.optionText,
+    driverText: {
       flex: 1,
+    },
+    driverName: u.optionText,
+    driverWarning: {
+      ...u.optionSubtext,
+      color: c.danger,
     },
     modalButtonContainer: {
       flexDirection: 'row',

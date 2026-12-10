@@ -9,6 +9,7 @@ import {
 } from '@/app/services/siteCompanyService';
 import { addUnloadingCompanyIfNew, getUnloadingCompanies } from '@/app/services/unloadingCompanyService';
 import { CreditNoteCheckbox } from '@/components/CreditNoteCheckbox';
+import { PalletExchangeCheckbox } from '@/components/PalletExchangeCheckbox';
 import { DateRangeField } from '@/components/DateRangeField';
 import { ExtraStopsEditor } from '@/components/ExtraStopsEditor';
 import { NewCompanyModal } from '@/components/NewCompanyModal';
@@ -74,6 +75,7 @@ const emptyFields: OrderFields = {
   clientCompany: '',
   clientAddress: '',
   creditNote: false,
+  palletExchange: false,
 };
 
 interface OwnOrderFormProps {
@@ -436,6 +438,10 @@ export function OwnOrderForm({
         placeholder={t('chefOwnOrder', 'cargoDescriptionLabel')}
         value={form.cargoDescription}
         onChangeText={set('cargoDescription')}
+      />
+      <PalletExchangeCheckbox
+        checked={form.palletExchange}
+        onChange={(checked) => setForm((prev) => ({ ...prev, palletExchange: checked }))}
       />
       <TextInput
         placeholderTextColor={c.placeholder}
