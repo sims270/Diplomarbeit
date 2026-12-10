@@ -133,10 +133,12 @@ export function externalOrderTileStatus(order: ExternalOrder): 'pending' | 'assi
   return order.assignedExternalUserId ? 'assigned' : 'pending';
 }
 
-// orderNr stays editable: leaving it blank auto-assigns the next number of
-// the external-order sequence (external_order_nr_seq, getrennt von den
-// eigenen Aufträgen seit 20261207120000_separate_order_numbers.sql). Typing
-// one overrides it.
+// orderNr: Leer lassen heißt, die Datenbank vergibt die nächste Nummer der
+// Fremdaufträge (external_order_nr_seq, getrennt von den eigenen seit
+// 20261207120000_separate_order_numbers.sql) erst beim Zuweisen eines
+// Zugangs bzw. spätestens beim Erledigen
+// (20261210150000_order_nr_on_assign.sql). Bis dahin ist orderNr ''. Eine
+// eingetippte Nummer gilt sofort.
 // Status und Abschluss gehören nicht ins Formular — die setzt das Erledigen.
 export type ExternalOrderFields = Omit<
   ExternalOrder,
@@ -171,10 +173,12 @@ function toUntilColumn(from: string, until: string | undefined): string | null {
   return value && value !== from.trim() ? value : null;
 }
 
-function rowToOrder(row: any): ExternalOrder {
+/** Auch für externalDriverAccessService.assignOrder. */
+export function rowToExternalOrder(row: any): ExternalOrder {
   return {
     id: row.id,
-    orderNr: row.order_nr,
+    // Leer, solange noch kein Zugang zugewiesen ist.
+    orderNr: row.order_nr ?? '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     createdBy: row.created_by ?? '',
@@ -222,10 +226,9 @@ function rowToOrder(row: any): ExternalOrder {
   };
 }
 
-// Leaves order_nr out of the row entirely when blank, so Postgres' column
-// default (nextval on external_order_nr_seq) assigns the next number on
-// insert, or — on update — the existing value is left untouched instead of
-// being overwritten with an empty string.
+// Leaves order_nr out of the row entirely when blank: Beim Anlegen bleibt
+// sie leer, bis ein Zugang zugewiesen wird, beim Ändern bleibt die
+// vorhandene stehen statt mit einem leeren Text überschrieben zu werden.
 function fieldsToRow(data: ExternalOrderFields): Record<string, unknown> {
   const row: Record<string, unknown> = {
     recipient_company: data.recipientCompany,
@@ -280,6 +283,9 @@ function toFriendlyError(error: { code?: string; message: string }): Error {
   if (error.code === UNIQUE_VIOLATION) {
     return new Error('Diese Auftragsnummer ist bereits vergeben. Bitte eine andere wählen.');
   }
+  if (error.message.includes('ORDER_NR_CANCELLED')) {
+    return new Error('Diese Auftragsnummer ist storniert und wird nicht mehr vergeben. Bitte eine andere wählen.');
+  }
   return new Error(error.message);
 }
 
@@ -293,7 +299,7 @@ export async function getAllExternalOrders(): Promise<ExternalOrder[]> {
       .range(from, to)
   );
 
-  return rows.map(rowToOrder);
+  return rows.map(rowToExternalOrder);
 }
 
 export async function getExternalOrderById(id: string): Promise<ExternalOrder | undefined> {
@@ -304,7 +310,7 @@ export async function getExternalOrderById(id: string): Promise<ExternalOrder | 
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  return data ? rowToOrder(data) : undefined;
+  return data ? rowToExternalOrder(data) : undefined;
 }
 
 export async function addExternalOrder(data: ExternalOrderFields): Promise<ExternalOrder> {
@@ -315,7 +321,7 @@ export async function addExternalOrder(data: ExternalOrderFields): Promise<Exter
     .single();
 
   if (error) throw toFriendlyError(error);
-  return rowToOrder(row);
+  return rowToExternalOrder(row);
 }
 
 /**
@@ -337,7 +343,7 @@ export async function markExternalOrderCompleted(id: string): Promise<ExternalOr
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  if (row) return rowToOrder(row);
+  if (row) return rowToExternalOrder(row);
 
   // Schon erledigt (etwa vom fremden Fahrer gerade eben) — den aktuellen Stand zurückgeben.
   const current = await getExternalOrderById(id);
@@ -373,7 +379,7 @@ export async function setExternalOrderCmrByEmail(
   if (error) throw new Error(error.message);
   // Verweigert RLS das Update, kommt kein Fehler, nur keine Zeile zurück.
   if (!row) throw new Error('Fremdauftrag nicht gefunden.');
-  return rowToOrder(row);
+  return rowToExternalOrder(row);
 }
 
 export async function updateExternalOrder(
@@ -388,7 +394,19 @@ export async function updateExternalOrder(
     .single();
 
   if (error) throw toFriendlyError(error);
-  return rowToOrder(row);
+  return rowToExternalOrder(row);
+}
+
+/**
+ * Vergibt die Nummer schon vor dem Zuweisen — nur für "Neuen Zugang anlegen":
+ * Das Anlegen über die Edge Function dauert zu lange, als dass der Browser
+ * danach noch den Ordner-Dialog für das PDF zeigt. Hat der Auftrag schon
+ * eine Nummer, bleibt sie (20261210150000_order_nr_on_assign.sql).
+ */
+export async function reserveExternalOrderNr(id: string): Promise<string> {
+  const { data, error } = await supabase.rpc('reserve_external_order_nr', { p_order_id: id });
+  if (error) throw new Error(error.message);
+  return String(data);
 }
 
 export async function deleteExternalOrder(id: string): Promise<void> {

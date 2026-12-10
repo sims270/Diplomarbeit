@@ -102,10 +102,12 @@ export interface Order {
   palletsExchanged: number | null;
 }
 
-// orderNr stays editable: leaving it blank auto-assigns the next number of
-// the own-order sequence (order_nr_seq). Fremdaufträge zählen seit
+// orderNr: Leer lassen heißt, die Datenbank vergibt die nächste Nummer der
+// eigenen Aufträge (order_nr_seq) erst beim Zuweisen eines Fahrers bzw.
+// spätestens beim Erledigen (20261210150000_order_nr_on_assign.sql). Bis
+// dahin ist orderNr ''. Fremdaufträge zählen seit
 // 20261207120000_separate_order_numbers.sql getrennt, dieselbe Nummer kann
-// also in beiden Listen vorkommen. Typing one overrides it.
+// also in beiden Listen vorkommen. Eine eingetippte Nummer gilt sofort.
 // Kilometer und Kilometerstände sind hier bewusst nicht dabei: Die trägt
 // der Fahrer beim Erledigen ein, nicht der Chef beim Anlegen — geschrieben
 // werden sie ausschließlich über complete_order.
@@ -146,7 +148,8 @@ function toUntilColumn(from: string, until: string | undefined): string | null {
 function rowToOrder(row: any): Order {
   return {
     id: row.id,
-    orderNr: row.order_nr,
+    // Leer, solange noch kein Fahrer zugewiesen ist.
+    orderNr: row.order_nr ?? '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     createdBy: row.created_by ?? '',
@@ -185,10 +188,9 @@ function rowToOrder(row: any): Order {
   };
 }
 
-// Leaves order_nr out of the row entirely when blank, so Postgres' column
-// default (nextval on order_nr_seq) assigns the next number on insert, or —
-// on update — the existing value is left untouched instead of being
-// overwritten with an empty string.
+// Leaves order_nr out of the row entirely when blank: Beim Anlegen bleibt
+// sie leer, bis ein Fahrer zugewiesen wird, beim Ändern bleibt die
+// vorhandene stehen statt mit einem leeren Text überschrieben zu werden.
 function fieldsToRow(data: OrderFields): Record<string, unknown> {
   const row: Record<string, unknown> = {
     cargo_type: data.cargoType,
@@ -233,6 +235,9 @@ const UNIQUE_VIOLATION = '23505';
 function toFriendlyError(error: { code?: string; message: string }): Error {
   if (error.code === UNIQUE_VIOLATION) {
     return new Error('Diese Transportnummer ist bereits vergeben. Bitte eine andere wählen.');
+  }
+  if (error.message.includes('ORDER_NR_CANCELLED')) {
+    return new Error('Diese Transportnummer ist storniert und wird nicht mehr vergeben. Bitte eine andere wählen.');
   }
   return new Error(error.message);
 }
@@ -337,13 +342,23 @@ export async function deleteOrder(id: string): Promise<void> {
   await deleteOrderWithDocuments(id, false);
 }
 
-export async function assignOrderToDriver(orderId: string, driverId: string): Promise<void> {
-  const { error } = await supabase
+/**
+ * Gibt den Auftrag zurück: Beim ersten Zuweisen vergibt die Datenbank die
+ * Transportnummer (20261210150000_order_nr_on_assign.sql), und mit ihr
+ * entsteht gleich danach das PDF.
+ */
+export async function assignOrderToDriver(orderId: string, driverId: string): Promise<Order> {
+  const { data, error } = await supabase
     .from('orders')
     .update({ assigned_to: driverId, status: 'assigned', updated_at: new Date().toISOString() })
-    .eq('id', orderId);
+    .eq('id', orderId)
+    .select('*')
+    .maybeSingle();
 
   if (error) throw new Error(error.message);
+  // Verweigert RLS das Update, kommt kein Fehler, nur keine Zeile zurück.
+  if (!data) throw new Error('Auftrag konnte nicht zugewiesen werden.');
+  return rowToOrder(data);
 }
 
 // Der einzige Schreibzugriff, den ein Fahrer auf orders hat. Läuft über

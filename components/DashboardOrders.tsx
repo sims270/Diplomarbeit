@@ -12,6 +12,7 @@ import { type ExternalOrder, externalOrderTileStatus } from '@/app/services/exte
 import type { Order } from '@/app/services/orderService';
 import type { Driver } from '@/app/services/driverService';
 import { SecondaryBadge } from '@/components/SecondaryBadge';
+import { orderNrLabel } from '@/lib/orderNr';
 
 // Ein ganzes Jahr kann sehr lang werden. Das Dashboard zeigt die Aufträge
 // deshalb in Etappen, statt alle Zeilen auf einmal aufzubauen.
@@ -200,7 +201,7 @@ export function DashboardOrders({
                 {row.route}
               </Text>
               <Text style={styles.meta} numberOfLines={1}>
-                Nr. {row.orderNr} · {row.assignee}
+                {orderNrLabel(row.orderNr, t)} · {row.assignee}
               </Text>
             </View>
             <View style={styles.badgeColumn}>

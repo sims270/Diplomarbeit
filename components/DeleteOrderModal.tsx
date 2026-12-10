@@ -8,6 +8,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { showAlert } from '@/lib/alert';
 import { useState } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import { orderNrLabel } from '@/lib/orderNr';
 
 interface DeleteOrderModalProps {
   visible: boolean;
@@ -78,7 +79,7 @@ export function DeleteOrderModal({ visible, orderNr, onClose, onDelete }: Delete
           </View>
 
           <Text style={styles.text}>
-            {t('deleteOrder', 'message').replace('{orderNr}', orderNr)}
+            {t('deleteOrder', 'message').replace('{orderNr}', orderNrLabel(orderNr, t, true))}
           </Text>
           <Text style={styles.prompt}>
             {t('deleteOrder', 'prompt').replace('{word}', confirmWord)}

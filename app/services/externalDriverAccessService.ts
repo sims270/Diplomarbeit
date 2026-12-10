@@ -1,3 +1,4 @@
+import { type ExternalOrder, rowToExternalOrder } from '@/app/services/externalOrderService';
 import { dateToIso, isoToDate } from '@/lib/dateFormat';
 import { fetchAll } from '@/lib/fetchAll';
 import { supabase } from '@/lib/supabase';
@@ -339,19 +340,24 @@ export async function getAssignedAccessId(orderId: string): Promise<string | nul
   return data.assigned_external_user_id ?? null;
 }
 
-/** null hebt die Zuweisung auf. */
-export async function assignOrder(orderId: string, userId: string | null): Promise<void> {
+/**
+ * null hebt die Zuweisung auf. Gibt den Auftrag zurück: Beim ersten
+ * Zuweisen vergibt die Datenbank die Nummer
+ * (20261210150000_order_nr_on_assign.sql), und mit ihr entsteht das PDF.
+ */
+export async function assignOrder(orderId: string, userId: string | null): Promise<ExternalOrder> {
   const { data, error } = await supabase
     .from('external_orders')
     .update({ assigned_external_user_id: userId })
     .eq('id', orderId)
-    .select('id');
+    .select('*');
 
   if (error) throw new Error(error.message);
   // Verweigert RLS das Update, kommt kein Fehler, nur keine Zeile zurück.
   if (!data || data.length === 0) {
     throw new Error('Auftrag konnte nicht zugewiesen werden.');
   }
+  return rowToExternalOrder(data[0]);
 }
 
 /**

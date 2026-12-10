@@ -76,6 +76,12 @@ export interface BillableOrder {
   /** true = Fremdauftrag. */
   external: boolean;
   orderNr: string;
+  /**
+   * Referenznummer des Kunden (orders.reference_number bzw.
+   * external_orders.loading_number), damit der Chef in der Liste erkennt,
+   * welche Ladung es war. '' = keine.
+   */
+  referenceNumber: string;
   /** Wer die Rechnung bekommt: der Auftraggeber, sonst die Ladestelle. */
   billingCompany: string;
   loadingCompany: string;
@@ -291,14 +297,18 @@ export async function getPendingCreditNoteOrders(): Promise<BillableOrder[]> {
 
 /** Erledigt und auf keiner Rechnung — mit und ohne Gutschrift. */
 async function getUnbilledOrders(): Promise<(BillableOrder & { creditNote: boolean })[]> {
-  type Row = Record<'id' | 'order_nr' | 'client_company' | 'loading_company' | 'unloading_company' | 'loading_date' | 'unloading_date', string | null> & { credit_note: boolean | null };
+  type Row = Record<'id' | 'order_nr' | 'client_company' | 'loading_company' | 'unloading_company' | 'loading_date' | 'unloading_date', string | null> & {
+    credit_note: boolean | null;
+    reference_number?: string | null;
+    loading_number?: string | null;
+  };
 
   const [orders, externalOrders, items] = await Promise.all([
     fetchAll<Row>((from, to) =>
-      supabase.from('orders').select(BILLABLE_COLUMNS).eq('status', 'completed').order('id').range(from, to)
+      supabase.from('orders').select(`${BILLABLE_COLUMNS}, reference_number`).eq('status', 'completed').order('id').range(from, to)
     ),
     fetchAll<Row>((from, to) =>
-      supabase.from('external_orders').select(BILLABLE_COLUMNS).eq('status', 'completed').order('id').range(from, to)
+      supabase.from('external_orders').select(`${BILLABLE_COLUMNS}, loading_number`).eq('status', 'completed').order('id').range(from, to)
     ),
     fetchAll<{ order_id: string | null; external_order_id: string | null }>((from, to) =>
       supabase.from('invoice_items').select('order_id, external_order_id').order('id').range(from, to)
@@ -311,6 +321,8 @@ async function getUnbilledOrders(): Promise<(BillableOrder & { creditNote: boole
     id: row.id as string,
     external,
     orderNr: row.order_nr ?? '',
+    // Dieselbe Angabe, in den beiden Tabellen nur verschieden benannt.
+    referenceNumber: ((external ? row.loading_number : row.reference_number) ?? '').trim(),
     billingCompany: billingCompanyOf({
       clientCompany: row.client_company ?? '',
       loadingCompany: row.loading_company ?? '',

@@ -1,4 +1,10 @@
+import {
+  type CancelledOrderNumber,
+  getCancelledOrderNumbers,
+  isCancelledOrderNumber,
+} from '@/app/services/cancelledOrderService';
 import { type ExternalOrder, getAllExternalOrders } from '@/app/services/externalOrderService';
+import { CancelledOrderCard } from '@/components/CancelledOrderCard';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
 import { OrderPeriodFilter } from '@/components/OrderPeriodFilter';
@@ -22,6 +28,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { orderNrLabel } from '@/lib/orderNr';
 
 export default function ExternalOrdersListScreen() {
   const styles = useThemedStyles(createStyles);
@@ -36,6 +43,8 @@ export default function ExternalOrdersListScreen() {
   );
   const { t } = useTranslation();
   const [orders, setOrders] = useState<ExternalOrder[]>([]);
+  // Stornierte Nummern gelöschter oder umgewandelter Fremdaufträge (graue Zeilen).
+  const [cancelled, setCancelled] = useState<CancelledOrderNumber[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -47,9 +56,8 @@ export default function ExternalOrdersListScreen() {
   const searchWords = useMemo(() => parseSearch(search), [search]);
   const isSearching = searchWords.length > 0;
 
-  const visibleOrders = useMemo(
-    () =>
-      orders.filter(
+  const visibleOrders = useMemo<(ExternalOrder | CancelledOrderNumber)[]>(() => {
+    const matching = orders.filter(
         (o) =>
           (isSearching || isOrderInPeriod(o, period)) &&
           matchesSearch(searchWords, ((o: ExternalOrder) =>
@@ -71,14 +79,31 @@ export default function ExternalOrdersListScreen() {
     o.vehicleType,
     o.notes,
   ])(o), [o.loadingDate, o.loadingDateUntil, o.unloadingDate, o.unloadingDateUntil])
-      ),
-    [orders, period, isSearching, searchWords]
-  );
+      );
+    // An der Stelle, an der der Auftrag stand: nach Anlegedatum.
+    const stornos = cancelled.filter(
+      (c) =>
+        (isSearching || isOrderInPeriod(c, period)) &&
+        matchesSearch(
+          searchWords,
+          [c.orderNr, c.loadingCompany, c.unloadingCompany, t('orderNumber', 'storno')],
+          [c.loadingDate, c.loadingDateUntil, c.unloadingDate, c.unloadingDateUntil]
+        )
+    );
+    if (stornos.length === 0) return matching;
+    return [...matching, ...stornos].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }, [orders, cancelled, t, period, isSearching, searchWords]);
 
   const loadOrders = useCallback(async () => {
     setLoadError(false);
     try {
-      setOrders(await getAllExternalOrders());
+      const [found, cancelledNumbers] = await Promise.all([
+        getAllExternalOrders(),
+        // Fehlen sie, fehlen nur die grauen Zeilen.
+        getCancelledOrderNumbers('external').catch(() => [] as CancelledOrderNumber[]),
+      ]);
+      setOrders(found);
+      setCancelled(cancelledNumbers);
     } catch {
       setLoadError(true);
     } finally {
@@ -111,7 +136,7 @@ export default function ExternalOrdersListScreen() {
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
-            {t('chefExternalOrdersList', 'title')} ({visibleOrders.length})
+            {t('chefExternalOrdersList', 'title')} ({visibleOrders.filter((o) => !isCancelledOrderNumber(o)).length})
           </Text>
           <View style={styles.headerButtons}>
             {/* Angefangene, noch nicht gespeicherte Aufträge (app/chef/drafts.tsx). */}
@@ -161,7 +186,9 @@ export default function ExternalOrdersListScreen() {
             refreshControl={
               <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
             }
-            renderItem={({ item }) => (
+            renderItem={({ item }) => isCancelledOrderNumber(item) ? (
+              <CancelledOrderCard item={item} style={styles.orderCard} />
+            ) : (
               <FluidPressable
                 style={styles.orderCard}
                 onPress={() =>
@@ -169,7 +196,7 @@ export default function ExternalOrdersListScreen() {
                 }
               >
                 <View style={styles.orderCardHeader}>
-                  <Text style={styles.orderNr}>Nr. {item.orderNr}</Text>
+                  <Text style={styles.orderNr}>{orderNrLabel(item.orderNr, t)}</Text>
                   <Text style={styles.editLabel}>{t('chefExternalOrdersList', 'editButton')} ›</Text>
                 </View>
                 <Text style={styles.recipient}>{item.recipientCompany || '—'}</Text>

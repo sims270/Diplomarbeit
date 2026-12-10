@@ -72,6 +72,8 @@ async function wipe() {
     "tank_entries",
     "orders",
     "external_orders",
+    // Erst nach den Aufträgen: Deren Löschen trägt jede Nummer als Storno ein.
+    "cancelled_order_numbers",
     "trailers",
     "license_plates",
     "site_companies",

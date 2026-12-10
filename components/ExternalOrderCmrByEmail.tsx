@@ -12,6 +12,7 @@ import { showAlert, showConfirm } from '@/lib/alert';
 import { timestampToGerman } from '@/lib/dateFormat';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { orderNrLabel } from '@/lib/orderNr';
 
 /**
  * Der Kasten "CMR per E-Mail" im Fremdauftrag des Chefs, direkt unter der
@@ -50,7 +51,7 @@ export function ExternalOrderCmrByEmail({
   const handleReset = () =>
     showConfirm(
       t('chefExternalOrder', 'cmrByEmailResetTitle'),
-      t('chefExternalOrder', 'cmrByEmailResetMessage').replace('{orderNr}', order.orderNr),
+      t('chefExternalOrder', 'cmrByEmailResetMessage').replace('{orderNr}', orderNrLabel(order.orderNr, t, true)),
       () => save(false),
       {
         confirmText: t('chefExternalOrder', 'cmrByEmailReset'),

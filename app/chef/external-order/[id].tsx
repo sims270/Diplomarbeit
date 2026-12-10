@@ -35,6 +35,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { FormScrollView } from '@/components/FormScrollView';
+import { orderSubject } from '@/lib/orderNr';
+
+/** Ab dem Zuweisen (oder Erledigen) hat der Auftrag Nummer und PDF. */
+function hasPdf(order: ExternalOrder): boolean {
+  return !!order.orderNr && (!!order.assignedExternalUserId || order.status === 'completed');
+}
 
 export default function EditExternalOrderScreen() {
   const styles = useThemedStyles(createStyles);
@@ -61,9 +67,10 @@ export default function EditExternalOrderScreen() {
   const handleUpdate = async (fields: ExternalOrderFields) => {
     const updated = await updateExternalOrder(id, fields);
 
-    // Wie beim Anlegen: direkt nach dem Klick, damit der Browser beim ersten
-    // Mal den Ordner-Dialog noch zeigen darf.
-    const saved = await exportTransportauftragPdf(updated);
+    // Ein PDF gibt es erst ab dem Zuweisen (dann hat der Auftrag auch seine
+    // Nummer). Direkt nach dem Klick, damit der Browser beim ersten Mal den
+    // Ordner-Dialog noch zeigen darf.
+    const saved = hasPdf(updated) ? await exportTransportauftragPdf(updated) : null;
     if (saved) {
       showToast(describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded')));
     }
@@ -107,7 +114,7 @@ export default function EditExternalOrderScreen() {
     }
     showConfirm(
       t('chefExternalOrder', 'completeConfirmTitle'),
-      `Nr. ${order.orderNr} ${t('chefExternalOrder', 'completeConfirmMessage')}`,
+      `${orderSubject(order.orderNr, t)} ${t('chefExternalOrder', 'completeConfirmMessage')}`,
       async () => {
         setIsCompleting(true);
         try {
@@ -134,7 +141,7 @@ export default function EditExternalOrderScreen() {
     if (!order) return;
     showConfirm(
       t('chefExternalOrder', 'convertConfirmTitle'),
-      `Nr. ${order.orderNr} ${t('chefExternalOrder', 'convertConfirmMessage')}`,
+      `${orderSubject(order.orderNr, t)} ${t('chefExternalOrder', 'convertConfirmMessage')}`,
       async () => {
         setIsConverting(true);
         try {
@@ -305,7 +312,7 @@ export default function EditExternalOrderScreen() {
         <ExternalOrderForm
           key={formVersion}
           initialValues={order}
-          submitLabel={t('chefExternalOrder', 'saveButton')}
+          submitLabel={t('chefExternalOrder', hasPdf(order) ? 'saveButton' : 'saveButtonNoPdf')}
           onSubmit={handleUpdate}
         />
 

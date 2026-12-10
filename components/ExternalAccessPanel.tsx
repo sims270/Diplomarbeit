@@ -23,7 +23,7 @@ import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showConfirm, showToast } from '@/lib/alert';
-import type { ExternalOrder } from '@/app/services/externalOrderService';
+import { type ExternalOrder, reserveExternalOrderNr } from '@/app/services/externalOrderService';
 import { loginUrl, openEmailDraft } from '@/lib/credentialsEmail';
 import { describeSavedPdf, type SavedPdf } from '@/lib/orderPdfFile';
 import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
@@ -112,6 +112,13 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
     }
   };
 
+  const savePdf = async (numbered: ExternalOrder) => {
+    const saved = await exportTransportauftragPdf(numbered);
+    if (saved) {
+      showToast(describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded')));
+    }
+  };
+
   const handleAssign = () => {
     if (!effectiveChoice) {
       showAlert(t('common', 'error'), t('externalAccess', 'alertChooseAccess'));
@@ -121,7 +128,11 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
     if (effectiveChoice !== NEW_ACCESS) {
       const chosen = activeAccesses.find((access) => access.userId === effectiveChoice);
       run(async () => {
-        await assignOrder(orderId, effectiveChoice);
+        // Beim ersten Zuweisen vergibt die Datenbank die Nummer
+        // (20261210150000_order_nr_on_assign.sql), mit ihr entsteht jetzt
+        // das PDF — direkt nach dem Klick, wegen des Ordner-Dialogs.
+        const assignedOrder = await assignOrder(orderId, effectiveChoice);
+        await savePdf(assignedOrder);
         offerAccessExtension(chosen, { unloadingDate, unloadingDateUntil }, t, () => {
           load();
           onChanged?.();
@@ -152,6 +163,10 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
     }
 
     run(async () => {
+      // Das Anlegen des Zugangs läuft über eine Edge Function und dauert zu
+      // lange für den Ordner-Dialog: Nummer und PDF deshalb davor.
+      const reservedNr = await reserveExternalOrderNr(orderId);
+      await savePdf({ ...order, orderNr: reservedNr });
       const created = await createAccess(trimmedLabel, trimmedUsername, effectiveExpiresOn);
       await assignOrder(orderId, created.userId);
       setChoice('');
@@ -273,7 +288,10 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
       showToast(t('externalAccess', 'extended').replace('{date}', isoToGerman(newDate)));
     });
 
-  const handleUnassign = () => run(() => assignOrder(orderId, null));
+  const handleUnassign = () =>
+    run(async () => {
+      await assignOrder(orderId, null);
+    });
 
   const handleDelete = (access: ExternalAccess) => {
     showConfirm(

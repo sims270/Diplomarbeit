@@ -12,8 +12,10 @@ import {
 } from '@/app/services/externalDriverAccessService';
 import {
   addExternalOrder,
+  type ExternalOrder,
   type ExternalOrderFields,
   getExternalOrderById,
+  reserveExternalOrderNr,
 } from '@/app/services/externalOrderService';
 import { type AccessCredentials, AccessCredentialsModal } from '@/components/AccessCredentialsModal';
 import { ExternalAccessChooser, NEW_ACCESS } from '@/components/ExternalAccessChooser';
@@ -151,26 +153,33 @@ export default function NewExternalOrderScreen() {
 
     const order = await addExternalOrder({ ...fields, createdBy: user?.id || '' });
 
-    // Direkt nach dem Klick: Beim ersten Mal zeigt der Browser den
-    // Ordner-Dialog, und das nur kurz nach einer Nutzeraktion.
-    // addExternalOrder davor ist ein einzelnes, schnelles Insert.
-    const saved = await exportTransportauftragPdf(order);
-    if (saved) {
-      showToast(describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded')));
-    }
+    // Nummer und PDF gibt es erst mit dem Zugang
+    // (20261210150000_order_nr_on_assign.sql). Das PDF direkt nach dem
+    // Klick: Beim ersten Mal zeigt der Browser den Ordner-Dialog, und das nur
+    // kurz nach einer Nutzeraktion. Insert und Zuweisen davor sind schnell.
+    const savePdf = async (numbered: ExternalOrder) => {
+      const saved = await exportTransportauftragPdf(numbered);
+      if (saved) {
+        showToast(describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded')));
+      }
+    };
 
-    // Der Zugang kommt erst nach dem PDF: Das Anlegen läuft über eine Edge
-    // Function und dauert zu lange für den Ordner-Dialog.
     if (assignAccess) {
       try {
         if (effectiveChoice === NEW_ACCESS) {
+          // Der neue Zugang kommt erst nach dem PDF: Das Anlegen läuft über
+          // eine Edge Function und dauert zu lange für den Ordner-Dialog.
+          // Die Nummer deshalb schon vorher.
+          const orderNr = await reserveExternalOrderNr(order.id);
+          await savePdf({ ...order, orderNr });
           const created = await createAccess(accessLabel, accessUsername, accessExpiresOn);
           await assignOrder(order.id, created.userId);
           // Zurück geht es erst, wenn der Chef die Zugangsdaten gesehen hat.
           setCredentials(created);
           return;
         }
-        await assignOrder(order.id, effectiveChoice);
+        const assigned = await assignOrder(order.id, effectiveChoice);
+        await savePdf(assigned);
         // Der Dialog liegt über allen Bildschirmen (FeedbackHost) und
         // bleibt auch nach router.back() stehen.
         offerAccessExtension(
@@ -240,7 +249,7 @@ export default function NewExternalOrderScreen() {
             ) : null}
             <ExternalOrderForm
               initialValues={start.fields}
-              submitLabel={t('chefExternalOrder', 'createButton')}
+              submitLabel={t('chefExternalOrder', assignAccess ? 'createButton' : 'createButtonNoPdf')}
               onSubmit={handleCreate}
               draftKey={start.key}
               draftMeta={start.meta}

@@ -14,6 +14,7 @@ import { showAlert, showConfirm } from '@/lib/alert';
 import { dateToTimeString, timestampToGerman } from '@/lib/dateFormat';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { orderNrLabel } from '@/lib/orderNr';
 
 /**
  * Der Kasten "Auftragsbestätigung" im Fremdauftrag des Chefs
@@ -60,7 +61,7 @@ export function ExternalOrderConfirmation({
   const handleConfirm = () =>
     showConfirm(
       t('orderConfirmation', 'chefConfirmTitle'),
-      t('orderConfirmation', 'chefConfirmMessage').replace('{orderNr}', order.orderNr),
+      t('orderConfirmation', 'chefConfirmMessage').replace('{orderNr}', orderNrLabel(order.orderNr, t, true)),
       () => run(() => bossConfirmExternalOrder(order.id)),
       { confirmText: t('orderConfirmation', 'chefConfirm'), cancelText: t('common', 'cancel') }
     );
@@ -68,7 +69,7 @@ export function ExternalOrderConfirmation({
   const handleReset = () =>
     showConfirm(
       t('orderConfirmation', 'chefResetTitle'),
-      t('orderConfirmation', 'chefResetMessage').replace('{orderNr}', order.orderNr),
+      t('orderConfirmation', 'chefResetMessage').replace('{orderNr}', orderNrLabel(order.orderNr, t, true)),
       () => run(() => bossResetExternalOrderConfirmation(order.id)),
       {
         confirmText: t('orderConfirmation', 'chefResetConfirm'),

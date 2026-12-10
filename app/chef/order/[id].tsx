@@ -33,6 +33,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import { FormScrollView } from '@/components/FormScrollView';
+import { orderNrLabel, orderSubject } from '@/lib/orderNr';
+
+/** Ab dem Zuweisen (oder Erledigen) hat der Auftrag Nummer und PDF. */
+function hasPdf(order: Order): boolean {
+  return !!order.orderNr && (!!order.assignedTo || order.status === 'completed');
+}
 
 export default function ChefOrderDetailScreen() {
   const styles = useThemedStyles(createStyles);
@@ -113,11 +119,12 @@ export default function ChefOrderDetailScreen() {
     const updated = await updateOrder(id, fields);
     const assignedDriver = drivers.find((d) => d.id === updated.assignedTo);
 
-    // Wie beim Anlegen: direkt nach dem Klick, damit der Browser beim ersten
-    // Mal den Ordner-Dialog noch zeigen darf.
+    // Ein PDF gibt es erst ab dem Zuweisen (dann hat der Auftrag auch seine
+    // Nummer). Direkt nach dem Klick, damit der Browser beim ersten Mal den
+    // Ordner-Dialog noch zeigen darf.
     const [, saved] = await Promise.all([
       saveOrderPrice(id, newPrice),
-      exportOwnOrderPdf(updated, assignedDriver?.username),
+      hasPdf(updated) ? exportOwnOrderPdf(updated, assignedDriver?.username) : null,
     ]);
     if (saved) {
       showToast(describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded')));
@@ -129,9 +136,21 @@ export default function ChefOrderDetailScreen() {
     if (!order) return;
     setIsAssigning(true);
     try {
-      await assignOrderToDriver(order.id, driverId);
+      // Beim ersten Zuweisen vergibt die Datenbank die Nummer, mit ihr
+      // entsteht jetzt das PDF — direkt nach dem Klick, wegen des
+      // Ordner-Dialogs im Browser.
+      const updated = await assignOrderToDriver(order.id, driverId);
+      const saved = await exportOwnOrderPdf(
+        updated,
+        drivers.find((d) => d.id === driverId)?.username
+      );
       loadOrder();
-      showToast(`Nr. ${order.orderNr} ${t('chefOrderDetail', 'alertAssignedSuccess')}`);
+      const assignedText = `${orderNrLabel(updated.orderNr, t)} ${t('chefOrderDetail', 'alertAssignedSuccess')}`;
+      showToast(
+        saved
+          ? `${assignedText}\n${describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded'))}`
+          : assignedText
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : undefined;
       showAlert(t('common', 'error'), message);
@@ -146,7 +165,7 @@ export default function ChefOrderDetailScreen() {
     if (!order) return;
     showConfirm(
       t('chefOrderDetail', 'convertConfirmTitle'),
-      `Nr. ${order.orderNr} ${t('chefOrderDetail', 'convertConfirmMessage')}`,
+      `${orderSubject(order.orderNr, t)} ${t('chefOrderDetail', 'convertConfirmMessage')}`,
       async () => {
         setIsConverting(true);
         try {
@@ -406,7 +425,7 @@ export default function ChefOrderDetailScreen() {
           key={formVersion}
           initialValues={order}
           initialPrice={price}
-          submitLabel={t('chefOwnOrder', 'saveButton')}
+          submitLabel={t('chefOwnOrder', hasPdf(order) ? 'saveButton' : 'saveButtonNoPdf')}
           onSubmit={handleUpdate}
         />
       </FormScrollView>

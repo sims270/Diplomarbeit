@@ -7,10 +7,7 @@ import { Spacing } from '@/constants/theme';
 import { type AppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showToast } from '@/lib/alert';
 import { loadDraft, newDraftKey } from '@/lib/orderDrafts';
-import { describeSavedPdf } from '@/lib/orderPdfFile';
-import { exportOwnOrderPdf } from '@/lib/ownOrderExport';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -36,7 +33,8 @@ export default function NewOrderScreen() {
   // Drei Wege hierher:
   //   * "Neu":          leeres Formular, neuer Entwurf.
   //   * "Duplizieren":  ?copyFrom=<id> — alles aus dem Auftrag außer der
-  //                     Transportnummer (vergibt die Datenbank neu) und dem,
+  //                     Transportnummer (vergibt die Datenbank beim
+  //                     Zuweisen neu) und dem,
   //                     was erst beim Fahren entsteht (Fahrer, Status,
   //                     Kilometer, Belege). Neuer Entwurf.
   //   * "Entwürfe":     ?draft=<Schlüssel> — der gemerkte Entwurf, er wird
@@ -88,17 +86,9 @@ export default function NewOrderScreen() {
 
   const handleCreate = async (fields: OrderFields, price: string) => {
     const order = await addOrder({ ...fields, createdBy: user?.id || '' });
-
-    // Direkt nach dem Klick: Beim ersten Mal zeigt der Browser den
-    // Ordner-Dialog, und das nur kurz nach einer Nutzeraktion. Der Preis
-    // läuft deshalb parallel statt davor.
-    const [, saved] = await Promise.all([
-      saveOrderPrice(order.id, price),
-      exportOwnOrderPdf(order),
-    ]);
-    if (saved) {
-      showToast(describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded')));
-    }
+    // Kein PDF: Nummer und PDF kommen erst beim Zuweisen eines Fahrers
+    // (20261210150000_order_nr_on_assign.sql).
+    await saveOrderPrice(order.id, price);
     router.back();
   };
 

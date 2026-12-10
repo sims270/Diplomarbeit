@@ -13,6 +13,7 @@ import { addDaysIso, daysOfWeek, isoWeekNumber, mondayOf } from '@/lib/week';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { orderNrLabel } from '@/lib/orderNr';
 
 type DayKind = 'loading' | 'unloading' | 'both' | 'transit';
 
@@ -242,7 +243,7 @@ export default function ChefWeekScreen() {
                             }
                           >
                             <Text style={styles.item} numberOfLines={2}>
-                              <Text style={styles.itemNr}>{`Nr. ${order.orderNr}`}</Text>
+                              <Text style={styles.itemNr}>{orderNrLabel(order.orderNr, t)}</Text>
                               {` · ${kindLabel[kind]} · ${order.loadingCompany || '—'} → ${order.unloadingCompany || '—'}`}
                             </Text>
                           </FluidPressable>

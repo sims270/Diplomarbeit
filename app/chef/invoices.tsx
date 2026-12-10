@@ -177,6 +177,9 @@ export default function InvoicesScreen() {
           <View style={styles.rowMain}>
             <Text style={styles.rowTitle}>
               Nr. {order.orderNr}
+              {order.referenceNumber
+                ? ` · ${t('invoices', 'referenceShort')} ${order.referenceNumber}`
+                : ''}
               {order.external ? ` · ${t('invoices', 'externalBadge')}` : ''}
             </Text>
             <Text style={styles.rowSub} numberOfLines={1}>

@@ -12,6 +12,11 @@ import {
   externalOrderTileStatus,
   getAllExternalOrders,
 } from '@/app/services/externalOrderService';
+import {
+  type CancelledOrderNumber,
+  getCancelledOrderNumbers,
+  isCancelledOrderNumber,
+} from '@/app/services/cancelledOrderService';
 import { getBilledOrderIds } from '@/app/services/invoiceService';
 import {
   assignOrderToDriver,
@@ -19,6 +24,7 @@ import {
   type Order,
   ownOrderTileStatus,
 } from '@/app/services/orderService';
+import { CancelledOrderCard } from '@/components/CancelledOrderCard';
 import { SecondaryBadge } from '@/components/SecondaryBadge';
 import { BlurSurface } from '@/components/fluid/BlurSurface';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
@@ -37,6 +43,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { currentMonth } from '@/lib/month';
 import { ALL_PERIOD, isOrderInPeriod, isOrderPeriod } from '@/lib/orderPeriod';
 import { offerAccessExtension } from '@/lib/offerAccessExtension';
+import { orderNrLabel } from '@/lib/orderNr';
+import { describeSavedPdf, type SavedPdf } from '@/lib/orderPdfFile';
+import { exportOwnOrderPdf } from '@/lib/ownOrderExport';
+import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
 import { OrderPeriodFilter } from '@/components/OrderPeriodFilter';
 import {
   ActivityIndicator,
@@ -63,6 +73,8 @@ export default function OrdersListScreen() {
   const { isOfflineMode } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [externalOrders, setExternalOrders] = useState<ExternalOrder[]>([]);
+  // Stornierte Nummern gelöschter oder umgewandelter Aufträge (graue Zeilen).
+  const [cancelled, setCancelled] = useState<CancelledOrderNumber[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -94,11 +106,13 @@ export default function OrdersListScreen() {
   const showsExternalOrders =
     (statusFilter === 'pending' || statusFilter === 'assigned' || statusFilter === 'completed') &&
     kindFilter !== 'own';
+  // Storno-Zeilen nur in der vollen Liste, nicht hinter einer Status-Kachel.
+  const showsCancelled = statusFilter === null && kindFilter !== 'external';
 
   // Von einer Kachel aus stehen auch die passenden Fremdaufträge in der
   // Liste — neueste zuerst, gemischt mit den eigenen.
-  const monthOrders = useMemo<(Order | ExternalOrder)[]>(() => {
-    const inPeriod = (o: Order | ExternalOrder) => isSearching || isOrderInPeriod(o, period);
+  const monthOrders = useMemo<(Order | ExternalOrder | CancelledOrderNumber)[]>(() => {
+    const inPeriod = (o: Order | ExternalOrder | CancelledOrderNumber) => isSearching || isOrderInPeriod(o, period);
     const ownMatches = (o: Order) =>
       matchesSearch(
         searchWords,
@@ -144,25 +158,43 @@ export default function OrdersListScreen() {
         (statusFilter === null || ownOrderTileStatus(o) === statusFilter) &&
         ownMatches(o)
     );
-    if (!showsExternalOrders) return own;
+    if (!showsExternalOrders) {
+      if (!showsCancelled) return own;
+      // An der Stelle, an der der Auftrag stand: nach Anlegedatum.
+      const stornos = cancelled.filter(
+        (c) =>
+          inPeriod(c) &&
+          matchesSearch(
+            searchWords,
+            [c.orderNr, c.loadingCompany, c.unloadingCompany, t('orderNumber', 'storno')],
+            [c.loadingDate, c.loadingDateUntil, c.unloadingDate, c.unloadingDateUntil]
+          )
+      );
+      return [...own, ...stornos].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
 
     const external = externalOrders.filter(
       (o) => externalOrderTileStatus(o) === statusFilter && inPeriod(o) && externalMatches(o)
     );
     return [...own, ...external].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [orders, externalOrders, period, statusFilter, kindFilter, showsExternalOrders, isSearching, searchWords, drivers]);
+  }, [orders, externalOrders, cancelled, showsCancelled, t, period, statusFilter, kindFilter, showsExternalOrders, isSearching, searchWords, drivers]);
 
   const loadOrders = useCallback(async () => {
     setLoadError(false);
     try {
-      const [own, external, billed] = await Promise.all([
+      const [own, external, cancelledNumbers, billed] = await Promise.all([
         getAllOrders(),
         showsExternalOrders ? getAllExternalOrders() : Promise.resolve([]),
+        // Fehlen sie, fehlen nur die grauen Zeilen.
+        showsCancelled
+          ? getCancelledOrderNumbers('own').catch(() => [] as CancelledOrderNumber[])
+          : Promise.resolve([] as CancelledOrderNumber[]),
         // Fehlt das, fehlt nur das Abzeichen — die Liste lädt trotzdem.
         getBilledOrderIds().catch(() => new Set<string>()),
       ]);
       setOrders(own);
       setExternalOrders(external);
+      setCancelled(cancelledNumbers);
       setBilledIds(billed);
     } catch {
       setLoadError(true);
@@ -170,7 +202,7 @@ export default function OrdersListScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [showsExternalOrders]);
+  }, [showsExternalOrders, showsCancelled]);
 
   // Real drivers a boss created via Fahrerverwaltung.
   const loadDrivers = useCallback(async () => {
@@ -325,16 +357,33 @@ export default function OrdersListScreen() {
 
     setIsSubmitting(true);
     try {
+      // Beim ersten Zuweisen vergibt die Datenbank die Nummer
+      // (20261210150000_order_nr_on_assign.sql), mit ihr entsteht jetzt das
+      // PDF — direkt nach dem Klick, wegen des Ordner-Dialogs im Browser.
+      let orderNr: string;
+      let saved: SavedPdf | null;
       if (isExternalSelection) {
-        await assignExternalOrder(selectedOrder.id, selectedDriver);
+        const updated = await assignExternalOrder(selectedOrder.id, selectedDriver);
+        orderNr = updated.orderNr;
+        saved = await exportTransportauftragPdf(updated);
       } else {
-        await assignOrderToDriver(selectedOrder.id, selectedDriver);
+        const updated = await assignOrderToDriver(selectedOrder.id, selectedDriver);
+        orderNr = updated.orderNr;
+        saved = await exportOwnOrderPdf(
+          updated,
+          drivers.find((d) => d.id === selectedDriver)?.username
+        );
       }
       await loadOrders();
       setShowAssignModal(false);
       setSelectedOrder(null);
       setSelectedDriver(null);
-      showToast(`${t('chefDashboard', 'orderPrefix')} ${selectedOrder.orderNr} ${t('chefDashboard', 'alertAssignedSuccess')}`);
+      const assignedText = `${t('chefDashboard', 'orderPrefix')} ${orderNrLabel(orderNr, t)} ${t('chefDashboard', 'alertAssignedSuccess')}`;
+      showToast(
+        saved
+          ? `${assignedText}\n${describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded'))}`
+          : assignedText
+      );
       if (isExternalSelection) {
         offerAccessExtension(
           accesses.find((access) => access.userId === selectedDriver),
@@ -378,7 +427,7 @@ export default function OrdersListScreen() {
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
-            {t('chefOrdersList', 'title')} ({monthOrders.length})
+            {t('chefOrdersList', 'title')} ({monthOrders.filter((o) => !isCancelledOrderNumber(o)).length})
           </Text>
           <View style={styles.headerButtons}>
             {/* Angefangene, noch nicht gespeicherte Aufträge (app/chef/drafts.tsx). */}
@@ -424,7 +473,9 @@ export default function OrdersListScreen() {
             refreshControl={
               <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />
             }
-            renderItem={({ item }) => 'recipientCompany' in item ? (
+            renderItem={({ item }) => isCancelledOrderNumber(item) ? (
+              <CancelledOrderCard item={item} style={styles.orderCard} />
+            ) : 'recipientCompany' in item ? (
               <FluidPressable
                 style={styles.orderCard}
                 onPress={() =>
@@ -432,7 +483,7 @@ export default function OrdersListScreen() {
                 }
               >
                 <View style={styles.orderCardHeader}>
-                  <Text style={styles.orderNr}>Nr. {item.orderNr}</Text>
+                  <Text style={styles.orderNr}>{orderNrLabel(item.orderNr, t)}</Text>
                   <View
                     style={[
                       styles.statusBadge,
@@ -477,7 +528,7 @@ export default function OrdersListScreen() {
                 }
               >
                 <View style={styles.orderCardHeader}>
-                  <Text style={styles.orderNr}>Nr. {item.orderNr}</Text>
+                  <Text style={styles.orderNr}>{orderNrLabel(item.orderNr, t)}</Text>
                   <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
                     <Text style={styles.statusBadgeText}>{getStatusText(item.status)}</Text>
                   </View>
@@ -534,7 +585,7 @@ export default function OrdersListScreen() {
 
             {selectedOrder && (
               <>
-                <Text style={styles.orderInfoTitle}>Nr. {selectedOrder.orderNr}</Text>
+                <Text style={styles.orderInfoTitle}>{orderNrLabel(selectedOrder.orderNr, t)}</Text>
                 <Text style={styles.orderInfo}>
                   {(selectedOrder.loadingCompany || '—')} → {(selectedOrder.unloadingCompany || '—')}
                 </Text>
