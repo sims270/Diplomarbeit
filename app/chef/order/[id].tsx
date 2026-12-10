@@ -24,7 +24,7 @@ import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-the
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
 import { timestampToGerman } from '@/lib/dateFormat';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { describeSavedPdf } from '@/lib/orderPdfFile';
 import { exportOwnOrderPdf } from '@/lib/ownOrderExport';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -118,10 +118,7 @@ export default function ChefOrderDetailScreen() {
       exportOwnOrderPdf(updated, assignedDriver?.username),
     ]);
     if (saved) {
-      showAlert(
-        t('common', 'success'),
-        describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded'))
-      );
+      showToast(describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded')));
     }
     router.back();
   };
@@ -132,10 +129,7 @@ export default function ChefOrderDetailScreen() {
     try {
       await assignOrderToDriver(order.id, driverId);
       loadOrder();
-      showAlert(
-        t('common', 'success'),
-        `Nr. ${order.orderNr} ${t('chefOrderDetail', 'alertAssignedSuccess')}`
-      );
+      showToast(`Nr. ${order.orderNr} ${t('chefOrderDetail', 'alertAssignedSuccess')}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : undefined;
       showAlert(t('common', 'error'), message);
@@ -175,14 +169,14 @@ export default function ChefOrderDetailScreen() {
     if (!order) return;
     await deleteOrder(order.id);
     setShowDelete(false);
-    showAlert(t('common', 'success'), t('deleteOrder', 'deleted'));
+    showToast(t('deleteOrder', 'deleted'));
     router.back();
   };
 
   if (order === undefined) {
     return (
       <View style={styles.container}>
-        <Header title="TRANSLOG PRO" subtitle={t('chefOwnOrder', 'editHeaderSubtitle')} code="CH" />
+        <Header title={t('chefOwnOrder', 'editHeaderSubtitle')} back code="CH" />
         <ActivityIndicator style={styles.loading} color={c.tint} />
       </View>
     );
@@ -191,7 +185,7 @@ export default function ChefOrderDetailScreen() {
   if (order === null) {
     return (
       <View style={styles.container}>
-        <Header title="TRANSLOG PRO" subtitle={t('chefOwnOrder', 'editHeaderSubtitle')} code="CH" />
+        <Header title={t('chefOwnOrder', 'editHeaderSubtitle')} back code="CH" />
         <View style={styles.emptyState}>
           <Text style={styles.emptyStateText}>{t('chefOrderDetail', 'notFound')}</Text>
         </View>
@@ -203,13 +197,10 @@ export default function ChefOrderDetailScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('chefOwnOrder', 'editHeaderSubtitle')} code="CH" />
+      <Header title={t('chefOwnOrder', 'editHeaderSubtitle')} back code="CH" />
 
       <FormScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
         <View style={styles.topRow}>
-          <FluidPressable style={styles.backLink} onPress={() => router.back()}>
-            <Text style={styles.backLinkText}>← {t('chefOrderDetail', 'back')}</Text>
-          </FluidPressable>
           <View style={styles.topActions}>
             <FluidPressable
               style={styles.deleteLink}
@@ -426,17 +417,16 @@ const createStyles = (theme: AppTheme) => {
       flex: 1,
     },
     contentInner: u.formColumn,
-    backLink: u.backButton,
-    backLinkText: u.backButtonText,
     // Duplizieren und Löschen rechts oben, gleich unauffällig.
     topActions: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: Spacing.sm,
     },
+    // Zurück steht im Header, hier bleiben nur die Aktionen, rechtsbündig.
     topRow: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
+      justifyContent: 'flex-end',
       alignItems: 'center',
     },
     // Bewusst unauffällig: grau, ohne Fläche — Löschen ist die Ausnahme.

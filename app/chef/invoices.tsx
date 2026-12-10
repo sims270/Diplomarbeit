@@ -198,7 +198,7 @@ export default function InvoicesScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('invoices', 'headerSubtitle')} code="CH" />
+      <Header title={t('invoices', 'headerSubtitle')} back code="CH" />
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -212,10 +212,6 @@ export default function InvoicesScreen() {
           />
         }
       >
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <View style={styles.tabs}>
           <FluidPressable
             style={[styles.tab, tab === 'open' && styles.tabActive]}
@@ -338,8 +334,6 @@ const createStyles = (theme: AppTheme) => {
   return StyleSheet.create({
     container: u.screen,
     content: u.column,
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     tabs: {
       ...u.segmented,
       marginBottom: Spacing.md,

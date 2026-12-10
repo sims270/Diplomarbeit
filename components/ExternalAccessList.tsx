@@ -19,7 +19,7 @@ import { shadow, Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { isoToGerman } from '@/lib/dateFormat';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -167,10 +167,7 @@ export function ExternalAccessList() {
     runAccessAction(access.userId, async () => {
       await renameAccess(access.userId, username);
       setRenameAccessId(null);
-      showAlert(
-        t('common', 'success'),
-        t('externalAccess', 'renamed').replace('{username}', username)
-      );
+      showToast(t('externalAccess', 'renamed').replace('{username}', username));
     });
   };
 
@@ -196,10 +193,7 @@ export function ExternalAccessList() {
     runAccessAction(access.userId, async () => {
       const newDate = await extendAccess(access, days);
       setExtendAccessId(null);
-      showAlert(
-        t('common', 'success'),
-        t('externalAccess', 'extended').replace('{date}', isoToGerman(newDate))
-      );
+      showToast(t('externalAccess', 'extended').replace('{date}', isoToGerman(newDate)));
     });
 
   const handleDelete = (access: ExternalAccess) => {
@@ -212,7 +206,7 @@ export function ExternalAccessList() {
       () =>
         runAccessAction(access.userId, async () => {
           await deleteAccess(access.userId);
-          showAlert(t('common', 'success'), t('externalAccess', 'deleted'));
+          showToast(t('externalAccess', 'deleted'));
         }),
       {
         confirmText: t('externalAccess', 'deleteConfirmButton'),

@@ -89,13 +89,9 @@ export default function DriversListScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('driversList', 'headerSubtitle')} code="CH" />
+      <Header title={t('driversList', 'headerSubtitle')} back code="CH" />
 
       <View style={styles.content}>
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <View style={styles.tabsContainer}>
           <FluidPressable
             style={[styles.tab, activeTab === 'own' && styles.tabActive]}
@@ -202,8 +198,6 @@ const createStyles = (theme: AppTheme) => {
       ...u.column,
       flex: 1,
     },
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     tabsContainer: {
       ...u.segmented,
       // Die Spalte (u.column) hat das seitliche Padding schon.

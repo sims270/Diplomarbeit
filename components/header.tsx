@@ -4,21 +4,30 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { type Href, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Layout, Radius, shadow, Spacing, Typography } from '@/constants/theme';
-import { useAuth } from '@/app/context/AuthContext';
+import { homeRouteFor, useAuth } from '@/app/context/AuthContext';
 import { useTranslation } from '@/hooks/use-translation';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { refreshReminders, useReminders } from '@/hooks/use-reminders';
 
 export interface HeaderProps {
+  /** Startseiten: "TRANSLOG PRO". Unterseiten mit back: der Seitenname. */
   title: string;
   subtitle?: string;
+  /**
+   * Unterseite: "‹ Zurück" über dem Titel, statt eines eigenen Knopfs im
+   * Inhalt. Ohne Verlauf (z. B. nach dem Neuladen im Browser) geht es zur
+   * Startseite der Rolle.
+   */
+  back?: boolean;
+  /** Eigenes Zurück-Verhalten, sonst router.back(). */
+  onBack?: () => void;
   code?: string;
 }
 
 type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
-export function Header({ title, subtitle, code }: HeaderProps) {
+export function Header({ title, subtitle, code, back, onBack }: HeaderProps) {
   const router = useRouter();
   const { isAuthenticated, user, isOfflineMode } = useAuth();
   const { t } = useTranslation();
@@ -38,6 +47,16 @@ export function Header({ title, subtitle, code }: HeaderProps) {
       refreshReminders();
     }
   }, [isBossOnline, remindersLoaded]);
+
+  const handleBack = () => {
+    if (onBack) {
+      onBack();
+    } else if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace(user ? homeRouteFor(user.role) : '/');
+    }
+  };
 
   const handleCodePress = () => {
     try {
@@ -160,8 +179,21 @@ export function Header({ title, subtitle, code }: HeaderProps) {
   return (
     <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}>
       <View style={styles.titleContainer}>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
+        {back && (
+          <FluidPressable
+            style={styles.backButton}
+            onPress={handleBack}
+            accessibilityRole="button"
+            hitSlop={8}
+          >
+            <MaterialIcons name="chevron-left" size={22} color={c.tint} />
+            <Text style={styles.backButtonText}>{t('common', 'back')}</Text>
+          </FluidPressable>
+        )}
+        <Text style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
+        {subtitle && !back && <Text style={styles.subtitle}>{subtitle}</Text>}
         {isOfflineMode && (
           <View style={styles.offlineBadge}>
             <Text style={styles.offlineBadgeText}>
@@ -294,6 +326,19 @@ const createStyles = ({ c, scheme, isTablet, isDesktop, sideInset }: AppTheme) =
       columnGap: Spacing.md,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: c.separator,
+    },
+    // Wie "‹ Zurück" in iOS: Tint-Farbe, links über dem Titel.
+    backButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      minHeight: 32,
+      marginLeft: -6,
+      marginBottom: Spacing.xxs,
+    },
+    backButtonText: {
+      ...Typography.body,
+      color: c.tint,
     },
     titleContainer: {
       flexGrow: 1,

@@ -22,7 +22,7 @@ import { Layout, Radius, Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import type { ExternalOrder } from '@/app/services/externalOrderService';
 import { loginUrl, openEmailDraft } from '@/lib/credentialsEmail';
 import { describeSavedPdf, type SavedPdf } from '@/lib/orderPdfFile';
@@ -198,6 +198,7 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
       return;
     }
     if (saved) {
+      // Dialog statt Hinweis: attachHint ist eine Anleitung, die man lesen muss.
       showAlert(
         t('common', 'success'),
         `${describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded'))}\n\n${t('orderPdf', 'attachHint')}`
@@ -261,10 +262,7 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
     run(async () => {
       const newDate = await extendAccess(access, days);
       setShowExtend(false);
-      showAlert(
-        t('common', 'success'),
-        t('externalAccess', 'extended').replace('{date}', isoToGerman(newDate))
-      );
+      showToast(t('externalAccess', 'extended').replace('{date}', isoToGerman(newDate)));
     });
 
   const handleUnassign = () => run(() => assignOrder(orderId, null));
@@ -279,7 +277,7 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
       () =>
         run(async () => {
           await deleteAccess(access.userId);
-          showAlert(t('common', 'success'), t('externalAccess', 'deleted'));
+          showToast(t('externalAccess', 'deleted'));
         }),
       {
         confirmText: t('externalAccess', 'deleteConfirmButton'),

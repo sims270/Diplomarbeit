@@ -20,7 +20,7 @@ import { Layout, Radius, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { isoToGerman } from '@/lib/dateFormat';
 import {
   computeInvoiceTotals,
@@ -160,7 +160,7 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
     run('saving', t('chefInvoice', 'saveFailed'), async () => {
       if (!form) return;
       await saveInvoice(form);
-      showAlert(t('common', 'success'), t('chefInvoice', 'saved'));
+      showToast(t('chefInvoice', 'saved'));
     });
 
   // Erst speichern, dann exportieren: sonst lädt der Chef eine Datei

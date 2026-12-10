@@ -89,12 +89,6 @@ export default function TabLayout() {
 
       {/* Auftragsdetails open from the dashboard, not from the tab bar. */}
       <Tabs.Screen name="order" options={{ href: null }} />
-
-      {/* Der Kartenscreen ist der Tankliste gewichen. expo-router legt für
-          jede Datei unter app/driver/ automatisch einen Tab an, deshalb
-          reicht es nicht, den Eintrag hier wegzulassen — map.tsx würde
-          sonst mit Standardtitel wieder in der Tab-Leiste auftauchen. */}
-      <Tabs.Screen name="map" options={{ href: null }} />
     </Tabs>
   );
 }

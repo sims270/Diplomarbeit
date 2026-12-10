@@ -176,54 +176,8 @@ export default function ChefProfileScreen() {
           </>
         ) : (
           <>
-            <View style={styles.settingsSection}>
-              <Text style={styles.sectionTitle}>{t('chefProfile', 'createDriverCardTitle')}</Text>
-              <Text style={styles.sectionDescription}>{t('chefProfile', 'createDriverCardDesc')}</Text>
-
-              <FluidPressable
-                style={styles.createButton}
-                onPress={() => router.push('/chef/drivers')}
-              >
-                <Text style={styles.createButtonText}>{t('chefProfile', 'createDriverCardButton')}</Text>
-              </FluidPressable>
-            </View>
-
-            <View style={styles.settingsSection}>
-              <Text style={styles.sectionTitle}>{t('chefProfile', 'vehiclesCardTitle')}</Text>
-              <Text style={styles.sectionDescription}>{t('chefProfile', 'vehiclesCardDesc')}</Text>
-
-              <FluidPressable
-                style={styles.createButton}
-                onPress={() => router.push('/chef/vehicles')}
-              >
-                <Text style={styles.createButtonText}>{t('chefProfile', 'vehiclesCardButton')}</Text>
-              </FluidPressable>
-            </View>
-
-            <View style={styles.settingsSection}>
-              <Text style={styles.sectionTitle}>{t('chefProfile', 'trailersCardTitle')}</Text>
-              <Text style={styles.sectionDescription}>{t('chefProfile', 'trailersCardDesc')}</Text>
-
-              <FluidPressable
-                style={styles.createButton}
-                onPress={() => router.push('/chef/trailers')}
-              >
-                <Text style={styles.createButtonText}>{t('chefProfile', 'trailersCardButton')}</Text>
-              </FluidPressable>
-            </View>
-
-            <View style={styles.settingsSection}>
-              <Text style={styles.sectionTitle}>{t('chefProfile', 'carsCardTitle')}</Text>
-              <Text style={styles.sectionDescription}>{t('chefProfile', 'carsCardDesc')}</Text>
-
-              <FluidPressable
-                style={styles.createButton}
-                onPress={() => router.push('/chef/cars')}
-              >
-                <Text style={styles.createButtonText}>{t('chefProfile', 'carsCardButton')}</Text>
-              </FluidPressable>
-            </View>
-
+            {/* Fahrer, LKW, Auflieger und PKW stehen im ⋮-Menü des Headers
+                (components/header.tsx), hier nicht noch einmal. */}
             <View style={styles.settingsSection}>
               <Text style={styles.sectionTitle}>{t('chefProfile', 'accountSection')}</Text>
               <Text style={styles.sectionDescription}>{t('chefProfile', 'accountCardDesc')}</Text>

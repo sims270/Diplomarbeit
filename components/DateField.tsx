@@ -7,6 +7,7 @@ import { dateToIso, isoToDate, isoToGerman } from '@/lib/dateFormat';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
 import { Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from '@/hooks/use-translation';
 
 interface DateFieldProps {
   value: string;
@@ -20,6 +21,7 @@ interface DateFieldProps {
 // implementation in DateField.web.tsx — this module never renders there.
 export function DateField({ value, onChange, placeholder }: DateFieldProps) {
   const styles = useThemedStyles(createStyles);
+  const { t } = useTranslation();
   const { c, scheme } = useAppTheme();
   const [showIosPicker, setShowIosPicker] = useState(false);
   const dateValue = value ? isoToDate(value) : new Date();
@@ -69,7 +71,7 @@ export function DateField({ value, onChange, placeholder }: DateFieldProps) {
                 }}
               />
               <FluidPressable style={styles.doneButton} onPress={() => setShowIosPicker(false)}>
-                <Text style={styles.doneButtonText}>Fertig</Text>
+                <Text style={styles.doneButtonText}>{t('common', 'done')}</Text>
               </FluidPressable>
             </View>
           </View>

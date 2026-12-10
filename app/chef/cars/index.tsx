@@ -71,13 +71,9 @@ export default function ChefCarsScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('cars', 'headerSubtitle')} code="CH" />
+      <Header title={t('cars', 'headerSubtitle')} back code="CH" />
 
       <View style={styles.content}>
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
             {t('cars', 'title')} ({cars.length})
@@ -180,8 +176,6 @@ const createStyles = (theme: AppTheme) => {
       ...u.column,
       flex: 1,
     },
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     sectionHeader: {
       flexDirection: 'row',
       flexWrap: 'wrap',

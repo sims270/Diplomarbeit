@@ -167,17 +167,13 @@ export default function ChefWeekScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('weekOverview', 'headerSubtitle')} code="CH" />
+      <Header title={t('weekOverview', 'headerSubtitle')} back code="CH" />
 
       <ScrollView
         style={styles.flex}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}
       >
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <View style={styles.weekCard}>
           <View style={styles.weekRow}>
             <FluidPressable
@@ -271,8 +267,6 @@ const createStyles = (theme: AppTheme) => {
     container: u.screen,
     flex: { flex: 1 },
     content: { ...u.column, paddingBottom: Spacing.xl },
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     weekCard: { ...u.card, gap: Spacing.xs, marginBottom: Spacing.sm },
     weekRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm },
     weekButton: {

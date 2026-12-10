@@ -6,7 +6,7 @@ import { Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert } from '@/lib/alert';
+import { showAlert, showToast } from '@/lib/alert';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -66,7 +66,7 @@ export default function CreateTrailerScreen() {
         description,
         pickerlDueDate: pickerlDate || null,
       });
-      showAlert(t('common', 'success'), `"${cleanPlate}" ${t('trailers', 'alertAdded')}`);
+      showToast(`"${cleanPlate}" ${t('trailers', 'alertAdded')}`);
       router.back();
     } catch (error) {
       showAlert(
@@ -80,17 +80,13 @@ export default function CreateTrailerScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('trailers', 'newHeaderSubtitle')} code="CH" />
+      <Header title={t('trailers', 'newHeaderSubtitle')} back code="CH" />
 
       <ScrollView
         style={styles.content}
         contentContainerStyle={styles.contentInner}
         keyboardShouldPersistTaps="handled"
       >
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>{t('trailers', 'addSectionTitle')}</Text>
           <Text style={styles.sectionDescription}>{t('trailers', 'hint')}</Text>
@@ -147,8 +143,6 @@ const createStyles = (theme: AppTheme) => {
       flex: 1,
     },
     contentInner: u.narrowColumn,
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     card: u.card,
     sectionTitle: {
       ...Typography.title3,

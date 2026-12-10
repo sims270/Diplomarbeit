@@ -1,8 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { Header } from '@/components/header';
-import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { ReminderGroups } from '@/components/ReminderGroups';
 import { Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
@@ -19,7 +18,6 @@ export default function RemindersScreen() {
   const styles = useThemedStyles(createStyles);
   const { c } = useAppTheme();
   const { t } = useTranslation();
-  const router = useRouter();
   const { reminders, newToday, loaded } = useReminders();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -40,16 +38,12 @@ export default function RemindersScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('reminders', 'headerSubtitle')} code="CH" />
+      <Header title={t('reminders', 'headerSubtitle')} back code="CH" />
 
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
       >
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <Text style={styles.sectionTitle}>
           {t('reminders', 'title')} ({reminders.length})
         </Text>
@@ -83,8 +77,6 @@ const createStyles = (theme: AppTheme) => {
   return StyleSheet.create({
     container: u.screen,
     content: u.column,
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     sectionTitle: u.sectionTitle,
     hint: {
       ...u.hint,

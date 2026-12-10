@@ -7,6 +7,7 @@ import { dateToTimeString, timeStringToDate } from '@/lib/dateFormat';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
 import { Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { useTranslation } from '@/hooks/use-translation';
 
 interface TimeFieldProps {
   value: string;
@@ -22,6 +23,7 @@ interface TimeFieldProps {
 // renders there.
 export function TimeField({ value, onChange, placeholder }: TimeFieldProps) {
   const styles = useThemedStyles(createStyles);
+  const { t } = useTranslation();
   const { c, scheme } = useAppTheme();
   const [showIosPicker, setShowIosPicker] = useState(false);
   const timeValue = value ? timeStringToDate(value) : new Date();
@@ -72,7 +74,7 @@ export function TimeField({ value, onChange, placeholder }: TimeFieldProps) {
                 }}
               />
               <FluidPressable style={styles.doneButton} onPress={() => setShowIosPicker(false)}>
-                <Text style={styles.doneButtonText}>Fertig</Text>
+                <Text style={styles.doneButtonText}>{t('common', 'done')}</Text>
               </FluidPressable>
             </View>
           </View>

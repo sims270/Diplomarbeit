@@ -11,7 +11,7 @@ import { Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { functionErrorMessage, WEAK_PASSWORD } from '@/lib/functionError';
 import { supabase } from '@/lib/supabase';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -91,7 +91,7 @@ export default function EditDriverScreen() {
       const failure = await functionErrorMessage(data, error);
       if (failure) throw new Error(failure);
 
-      showAlert(t('common', 'success'), `${trimmedUsername || t('common', 'unknown')} ${t('editDriver', 'alertSaved')}`);
+      showToast(`${trimmedUsername || t('common', 'unknown')} ${t('editDriver', 'alertSaved')}`);
       router.back();
     } catch (error) {
       const message = error instanceof Error ? error.message : undefined;
@@ -126,7 +126,7 @@ export default function EditDriverScreen() {
             throw new Error(body?.error ?? data?.error ?? error?.message ?? 'Unknown error');
           }
 
-          showAlert(t('common', 'success'), `"${label}" ${t('editDriver', 'alertDeleted')}`);
+          showToast(`"${label}" ${t('editDriver', 'alertDeleted')}`);
           router.back();
         } catch (error) {
           const message = error instanceof Error ? error.message : undefined;
@@ -145,13 +145,9 @@ export default function EditDriverScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('editDriver', 'headerSubtitle')} code="CH" />
+      <Header title={t('editDriver', 'headerSubtitle')} back code="CH" />
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>{t('editDriver', 'title')}</Text>
 
@@ -294,8 +290,6 @@ const createStyles = (theme: AppTheme) => {
       flex: 1,
     },
     contentInner: u.narrowColumn,
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     card: u.card,
     input: {
       ...u.input,

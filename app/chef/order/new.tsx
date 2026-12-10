@@ -2,13 +2,12 @@ import { useAuth } from '@/app/context/AuthContext';
 import { getOrderPrice, saveOrderPrice } from '@/app/services/orderPriceService';
 import { addOrder, getOrderById, type OrderFields } from '@/app/services/orderService';
 import { OwnOrderForm } from '@/components/OwnOrderForm';
-import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
 import { Spacing } from '@/constants/theme';
 import { type AppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert } from '@/lib/alert';
+import { showToast } from '@/lib/alert';
 import { loadDraft, newDraftKey } from '@/lib/orderDrafts';
 import { describeSavedPdf } from '@/lib/orderPdfFile';
 import { exportOwnOrderPdf } from '@/lib/ownOrderExport';
@@ -98,23 +97,16 @@ export default function NewOrderScreen() {
       exportOwnOrderPdf(order),
     ]);
     if (saved) {
-      showAlert(
-        t('common', 'success'),
-        describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded'))
-      );
+      showToast(describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded')));
     }
     router.back();
   };
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('chefOwnOrder', 'headerSubtitle')} code="CH" />
+      <Header title={t('chefOwnOrder', 'headerSubtitle')} back code="CH" />
 
       <FormScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         {start === undefined ? (
           <ActivityIndicator style={styles.loading} />
         ) : (
@@ -153,7 +145,6 @@ const createStyles = (theme: AppTheme) => {
       ...u.formColumn,
       paddingBottom: Spacing.xxl,
     },
-    backButton: u.backButton,
     loading: {
       marginTop: Spacing.xl,
     },
@@ -162,6 +153,5 @@ const createStyles = (theme: AppTheme) => {
       marginTop: 0,
       marginBottom: Spacing.md,
     },
-    backButtonText: u.backButtonText,
   });
 };

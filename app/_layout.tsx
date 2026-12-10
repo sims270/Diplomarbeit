@@ -7,6 +7,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import "react-native-reanimated";
 
+import { FeedbackHost } from "@/components/FeedbackHost";
 import { TestEnvironmentBanner } from "@/components/TestEnvironmentBanner";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -73,6 +74,8 @@ function RootContent() {
         <Stack.Screen name="driver" options={{ headerShown: false }} />
         <Stack.Screen name="external" options={{ headerShown: false }} />
       </Stack>
+      {/* Dialoge und Hinweise aus lib/alert.ts, über allen Seiten. */}
+      <FeedbackHost />
       <StatusBar style="auto" />
     </ThemeProvider>
   );

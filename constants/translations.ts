@@ -1,7 +1,7 @@
 export const translations = {
   de: {
     travelCosts: {
-      headerSubtitle: 'REISEKOSTEN',
+      headerSubtitle: 'Reisekosten',
       chefHeaderSubtitle: 'REISEKOSTEN',
       formTitle: 'Reisekosten eintragen',
       editTitle: 'Eintrag ändern',
@@ -73,6 +73,7 @@ export const translations = {
       testEnvironmentHint: 'Nur Testdaten, nichts hier wirkt im echten Betrieb.',
       loadFailed: 'Daten konnten nicht geladen werden.',
       retry: 'Erneut versuchen',
+      done: 'Fertig',
     },
     login: {
       title: 'Login',
@@ -120,7 +121,7 @@ export const translations = {
       heroSecondaryButton: 'Mehr erfahren',
     },
     chefDashboard: {
-      headerSubtitle: 'CHEF-DASHBOARD',
+      headerSubtitle: 'Chef-Dashboard',
       exportTanklisteButton: 'TANKLISTE EXPORTIEREN',
       exportTanklisteError: 'Export fehlgeschlagen. Bitte erneut versuchen.',
       tanklistePricesButton: 'PREISE EINTRAGEN',
@@ -190,7 +191,7 @@ export const translations = {
       profile: 'Profil',
     },
     auditLog: {
-      headerSubtitle: 'ÄNDERUNGSPROTOKOLL',
+      headerSubtitle: 'Änderungsprotokoll',
       title: 'Änderungsprotokoll',
       hint: 'Wer hat wann Aufträge und Rechnungen angelegt, geändert oder gelöscht. Einträge lassen sich nicht ändern oder löschen.',
       filterAll: 'Alle',
@@ -265,7 +266,7 @@ export const translations = {
       profile: 'Profil',
     },
     chefTankliste: {
-      headerSubtitle: 'TANKLISTE',
+      headerSubtitle: 'Tankliste',
       title: 'Preise eintragen',
       hint: 'Preis pro Liter laut Tankbeleg eintragen: Der Gesamtpreis wird automatisch berechnet und lässt sich überschreiben. Die Preise gehen in jeden Excel-Export mit ein.',
       filterMissing: 'Ohne Preis',
@@ -295,7 +296,7 @@ export const translations = {
       nextMonth: 'Nächster Monat',
     },
     chefUmsatzliste: {
-      headerSubtitle: 'UMSATZLISTE',
+      headerSubtitle: 'Umsatzliste',
       title: 'Richtung eintragen',
       hint: 'Zu jeder erledigten Komplettladung die Richtung, z. B. hin, her oder FR - DE. Kilometer kommen vom Fahrer, der Preis aus der Rechnung oder sonst aus dem Auftrag — fehlt er, tippe auf „Preis fehlt“.',
       filterMissing: 'Unvollständig',
@@ -316,8 +317,8 @@ export const translations = {
       emptyAll: 'Noch keine erledigten Aufträge',
     },
     chefOwnOrder: {
-      headerSubtitle: 'NEUER AUFTRAG',
-      editHeaderSubtitle: 'AUFTRAG BEARBEITEN',
+      headerSubtitle: 'Neuer Auftrag',
+      editHeaderSubtitle: 'Auftrag bearbeiten',
       cargoTypeLabel: 'Ladungsart',
       cargoTypeKomplett: 'Komplettladung',
       cargoTypeBeilader: 'Beilader',
@@ -362,8 +363,8 @@ export const translations = {
       failed: 'Der Auftrag konnte nicht gelöscht werden.',
     },
     chefExternalOrder: {
-      headerSubtitle: 'FREMDAUFTRAG',
-      editHeaderSubtitle: 'FREMDAUFTRAG BEARBEITEN',
+      headerSubtitle: 'Neuer Fremdauftrag',
+      editHeaderSubtitle: 'Fremdauftrag bearbeiten',
       notFound: 'Auftrag nicht gefunden',
       hint: 'Auftragserstellung für fremde Frachtführer (Subunternehmer). Seite 2 und 3 des erzeugten Transportauftrags (AGB, Erklärung, Vereinbarung) sind fix und immer gleich.',
       orderNrLabel: 'Auftragsnummer',
@@ -420,7 +421,7 @@ export const translations = {
       noCompanyMatches: 'Keine Firma gefunden — Suche ändern oder Namen oben eintippen.',
     },
     chefExternalOrdersList: {
-      headerSubtitle: 'FREMDAUFTRÄGE',
+      headerSubtitle: 'Fremdaufträge',
       title: 'Fremdaufträge',
       addButton: '+ Neu',
       loadFailed: 'Aufträge konnten nicht geladen werden',
@@ -440,7 +441,7 @@ export const translations = {
       periodNext: 'Weiter',
       emptyPeriod: 'Keine Aufträge in diesem Zeitraum',
       emptyPeriodSub: 'Wähle oben einen anderen Zeitraum.',
-      headerSubtitle: 'AUFTRÄGE',
+      headerSubtitle: 'Aufträge',
       externalUnassigned: 'Fremdauftrag · noch nicht zugewiesen',
       selectExternalAccess: 'Fremdfahrer auswählen',
       noExternalAccess: 'Noch kein gültiger Fremdfahrer-Zugang vorhanden.',
@@ -453,11 +454,6 @@ export const translations = {
       editButton: 'Bearbeiten',
       loadingOn: 'Ladetermin:',
       completedOn: 'Erledigt am',
-    },
-    chefMap: {
-      headerSubtitle: 'KARTE',
-      placeholderTitle: 'Kartenansicht',
-      placeholderSubtext: 'Kartenintegration folgt in Kürze',
     },
     chefOrderDetail: {
       convertButton: 'In Fremdauftrag umwandeln',
@@ -552,25 +548,13 @@ export const translations = {
         'Briefkopf und Foto sind auf dem Rechnungspapier vorgedruckt — die Datei druckt nur den Bereich dazwischen. Beim Herunterladen wird automatisch gespeichert. Änderungen hier wirken sich nie auf den Auftrag aus.',
     },
     chefProfile: {
-      headerSubtitle: 'CHEF',
+      headerSubtitle: 'Chef',
       tabProfile: 'Profil',
       tabManagement: 'Verwaltung',
       accountBadge: 'Chef-Konto',
       statsDrivers: 'Fahrer',
       statsOrdersMonth: 'Aufträge diesen Monat',
       statsUnbilled: 'Noch zu verrechnen',
-      createDriverCardTitle: 'Fahrer verwalten',
-      createDriverCardDesc: 'Fahrer-Konten für dein Team anlegen und bearbeiten',
-      createDriverCardButton: 'Fahrer verwalten',
-      vehiclesCardTitle: 'LKW verwalten',
-      vehiclesCardDesc: 'Eigene LKW eintragen und Kilometerstände aus der Tankliste ansehen',
-      vehiclesCardButton: 'LKW verwalten',
-      trailersCardTitle: 'Auflieger verwalten',
-      trailersCardDesc: 'Auflieger eintragen und rechtzeitig ans Pickerl erinnert werden',
-      trailersCardButton: 'Auflieger verwalten',
-      carsCardTitle: 'PKW verwalten',
-      carsCardDesc: 'PKW eintragen, nur damit die App ans Pickerl erinnert',
-      carsCardButton: 'PKW verwalten',
       accountSection: 'Konto verwalten',
       accountCardDesc: 'Anzeigename und Passwort deines eigenen Kontos ändern',
       accountCardButton: 'Konto verwalten',
@@ -598,11 +582,11 @@ export const translations = {
       offlineHint: 'Im Offline-Modus lässt sich das Konto nicht ändern.',
     },
     chefAccount: {
-      headerSubtitle: 'KONTO VERWALTEN',
+      headerSubtitle: 'Konto verwalten',
       title: 'Mein Konto',
     },
     weekOverview: {
-      headerSubtitle: 'WOCHENÜBERSICHT',
+      headerSubtitle: 'Wochenübersicht',
       weekLabel: 'KW {n}',
       prevWeek: 'Vorige Woche',
       nextWeek: 'Nächste Woche',
@@ -670,7 +654,7 @@ export const translations = {
       markFailed: 'Konnte nicht umgestellt werden.',
     },
     chefBosses: {
-      headerSubtitle: 'CHEF-KONTEN',
+      headerSubtitle: 'Chef-Konten',
       warningTitle: 'Voller Zugriff',
       warningText:
         'Ein Chef-Konto sieht alle Aufträge, Rechnungen, Fahrer und Tankdaten und kann alles ändern. Lege eines nur für Personen an, die das wirklich brauchen.',
@@ -703,7 +687,7 @@ export const translations = {
       passwordTooShort: 'Das Passwort muss mindestens 8 Zeichen haben.',
     },
     driversList: {
-      headerSubtitle: 'FAHRER VERWALTEN',
+      headerSubtitle: 'Fahrer',
       title: 'Fahrer',
       addButton: '+ Fahrer erstellen',
       emptyState: 'Noch keine Fahrer angelegt',
@@ -715,8 +699,8 @@ export const translations = {
     },
     vehicles: {
       newButton: '+ Neu',
-      newHeaderSubtitle: 'LKW EINTRAGEN',
-      headerSubtitle: 'LKW VERWALTEN',
+      newHeaderSubtitle: 'LKW eintragen',
+      headerSubtitle: 'LKW',
       title: 'LKW',
       addSectionTitle: 'LKW eintragen',
       addPlaceholder: 'Kennzeichen, z. B. GR400FX',
@@ -729,7 +713,7 @@ export const translations = {
       yearLabel: 'Baujahr',
       notSet: 'Nicht eingetragen',
       editButton: 'Bearbeiten',
-      editHeaderSubtitle: 'LKW BEARBEITEN',
+      editHeaderSubtitle: 'LKW bearbeiten',
       editTitle: 'LKW bearbeiten',
       plateLabel: 'Kennzeichen',
       plateChangeHint: 'Neues Kennzeichen eintragen und speichern: Tankungen, Aufträge und der zugeteilte Fahrer werden mit umgestellt. Kilometerstand und Service laufen weiter.',
@@ -813,9 +797,9 @@ export const translations = {
     },
     cars: {
       newButton: '+ Neu',
-      newHeaderSubtitle: 'PKW EINTRAGEN',
-      headerSubtitle: 'PKW VERWALTEN',
-      editHeaderSubtitle: 'PKW BEARBEITEN',
+      newHeaderSubtitle: 'PKW eintragen',
+      headerSubtitle: 'PKW',
+      editHeaderSubtitle: 'PKW bearbeiten',
       title: 'PKW',
       addSectionTitle: 'PKW eintragen',
       addPlaceholder: 'Kennzeichen, z. B. GR123AB',
@@ -851,9 +835,9 @@ export const translations = {
     },
     trailers: {
       newButton: '+ Neu',
-      newHeaderSubtitle: 'AUFLIEGER EINTRAGEN',
-      headerSubtitle: 'AUFLIEGER VERWALTEN',
-      editHeaderSubtitle: 'AUFLIEGER BEARBEITEN',
+      newHeaderSubtitle: 'Auflieger eintragen',
+      headerSubtitle: 'Auflieger',
+      editHeaderSubtitle: 'Auflieger bearbeiten',
       title: 'Auflieger',
       addSectionTitle: 'Auflieger eintragen',
       addPlaceholder: 'Kennzeichen, z. B. GR123AB',
@@ -913,7 +897,7 @@ export const translations = {
       permitBannerMany: 'Genehmigungen von Aufliegern gehören erneuert.',
     },
     invoices: {
-      headerSubtitle: 'RECHNUNGEN',
+      headerSubtitle: 'Rechnungen',
       tabOpen: 'Zu verrechnen',
       tabCreated: 'Erstellt',
       openHint: 'Erledigte Aufträge, die noch auf keiner Rechnung stehen — nach Kunde. Tippen öffnet den Auftrag, dort wird die Rechnung angelegt.',
@@ -929,7 +913,7 @@ export const translations = {
       dashboardButton: 'Rechnungen',
     },
     reminders: {
-      headerSubtitle: 'ERINNERUNGEN',
+      headerSubtitle: 'Erinnerungen',
       title: 'Erinnerungen',
       newBadge: 'NEU',
       hint: 'Neue Erinnerungen stehen am ersten Tag auch auf dem Dashboard. Hier bleiben sie, bis sie erledigt sind.',
@@ -938,7 +922,7 @@ export const translations = {
     },
     createDriver: {
       alertPasswordTooShort: 'Das Passwort muss mindestens 8 Zeichen haben.',
-      headerSubtitle: 'FAHRER ERSTELLEN',
+      headerSubtitle: 'Fahrer anlegen',
       title: 'Fahrer erstellen',
       description: 'Benutzername und Passwort für den neuen Fahrer festlegen',
       usernamePlaceholder: 'Benutzername',
@@ -954,7 +938,7 @@ export const translations = {
     },
     editDriver: {
       alertPasswordTooShort: 'Das Passwort muss mindestens 8 Zeichen haben.',
-      headerSubtitle: 'FAHRER BEARBEITEN',
+      headerSubtitle: 'Fahrer bearbeiten',
       title: 'Fahrer bearbeiten',
       usernameLabel: 'Benutzername',
       vehicleLabel: 'LKW',
@@ -976,7 +960,7 @@ export const translations = {
       alertDeleteFailed: 'Fahrer konnte nicht gelöscht werden',
     },
     driverDashboard: {
-      headerSubtitle: 'FAHRER',
+      headerSubtitle: 'Fahrer',
       myOrders: 'MEINE AUFTRÄGE',
       emptyOrders: 'Keine zugeteilten Aufträge',
       emptyOrdersSub: 'Aufträge werden von deinem Chef zugewiesen',
@@ -995,7 +979,7 @@ export const translations = {
       errorUnknownPlate: 'Dieses Kennzeichen steht nicht im Fuhrpark. Bitte das Kennzeichen prüfen oder den Chef fragen.',
       errorKmJump: 'Der km-Stand liegt mehr als 10.000 km über dem letzten Stand dieses LKW. Bitte prüfen.',
       errorFutureDate: 'Das Datum darf nicht in der Zukunft liegen.',
-      headerSubtitle: 'TANKLISTE',
+      headerSubtitle: 'Tankliste',
       formTitle: 'TANKVORGANG ERFASSEN',
       listTitle: 'MEINE TANKVORGÄNGE',
       fieldDate: 'Datum',
@@ -1032,7 +1016,7 @@ export const translations = {
     driverOrderDetail: {
       alertAlreadyCompleted: 'Dieser Auftrag ist bereits abgeschlossen.',
       alertKmTooHigh: 'Zwischen Start und Abladen liegen mehr als 10.000 km. Bitte die Kilometerstände prüfen.',
-      headerSubtitle: 'AUFTRAGSDETAILS',
+      headerSubtitle: 'Auftrag',
       back: 'Zurück zur Übersicht',
       notFound: 'Auftrag nicht gefunden',
       orderNumber: 'Auftragsnummer',
@@ -1083,6 +1067,7 @@ export const translations = {
       alertCompleted: 'Auftrag wurde als erledigt markiert',
       alertCompleteFailed: 'Auftrag konnte nicht abgeschlossen werden',
       alreadyCompleted: 'Dieser Auftrag ist abgeschlossen.',
+      routeLink: 'Route',
     },
     orderConfirmation: {
       sectionTitle: 'Auftragsbestätigung',
@@ -1158,7 +1143,7 @@ export const translations = {
     },
     orderDraft: {
       button: 'Entwürfe',
-      headerSubtitle: 'ENTWÜRFE',
+      headerSubtitle: 'Entwürfe',
       title: 'Entwürfe',
       pageHint: 'Aufträge, die du angefangen, aber noch nicht gespeichert hast — auf diesem Gerät. Antippen zum Weiterbearbeiten.',
       empty: 'Keine Entwürfe',
@@ -1274,7 +1259,7 @@ export const translations = {
       renamed: 'Der Benutzername wurde geändert. Der Fahrer meldet sich ab jetzt mit „{username}“ an.',
     },
     externalDriver: {
-      headerSubtitle: 'FREMDFAHRER',
+      headerSubtitle: 'Fremdfahrer',
       myOrders: 'MEINE AUFTRÄGE',
       openSection: 'OFFEN',
       completedSection: 'ERLEDIGT',
@@ -1342,7 +1327,7 @@ export const translations = {
       scanDiscardConfirm: 'Verwerfen',
     },
     driverProfile: {
-      headerSubtitle: 'FAHRER',
+      headerSubtitle: 'Fahrer',
       accountBadge: 'Fahrer-Konto',
       statsOpenOrders: 'Offene Aufträge',
       statsCompleted: 'Erledigt',
@@ -1442,7 +1427,7 @@ export const translations = {
   },
   en: {
     travelCosts: {
-      headerSubtitle: 'TRAVEL EXPENSES',
+      headerSubtitle: 'Travel expenses',
       chefHeaderSubtitle: 'TRAVEL EXPENSES',
       formTitle: 'Add travel expenses',
       editTitle: 'Edit entry',
@@ -1514,6 +1499,7 @@ export const translations = {
       testEnvironmentHint: 'Test data only, nothing here affects real operations.',
       loadFailed: 'Data could not be loaded.',
       retry: 'Try again',
+      done: 'Done',
     },
     login: {
       title: 'Login',
@@ -1561,7 +1547,7 @@ export const translations = {
       heroSecondaryButton: 'Learn more',
     },
     chefDashboard: {
-      headerSubtitle: 'MANAGER DASHBOARD',
+      headerSubtitle: 'Manager dashboard',
       exportTanklisteButton: 'EXPORT FUEL LOG',
       exportTanklisteError: 'Export failed. Please try again.',
       tanklistePricesButton: 'ENTER PRICES',
@@ -1631,7 +1617,7 @@ export const translations = {
       profile: 'Profile',
     },
     auditLog: {
-      headerSubtitle: 'CHANGE LOG',
+      headerSubtitle: 'Change log',
       title: 'Change log',
       hint: 'Who created, changed or deleted orders and invoices, and when. Entries cannot be changed or deleted.',
       filterAll: 'All',
@@ -1706,7 +1692,7 @@ export const translations = {
       profile: 'Profile',
     },
     chefTankliste: {
-      headerSubtitle: 'FUEL LOG',
+      headerSubtitle: 'Fuel log',
       title: 'Enter prices',
       hint: 'Enter the price per litre from the fuel receipt: the total is calculated automatically and can be overwritten. Prices are included in every Excel export.',
       filterMissing: 'Without price',
@@ -1736,7 +1722,7 @@ export const translations = {
       nextMonth: 'Next month',
     },
     chefUmsatzliste: {
-      headerSubtitle: 'REVENUE LIST',
+      headerSubtitle: 'Revenue list',
       title: 'Enter direction',
       hint: 'For every completed full load, the direction, e.g. hin, her or FR - DE. Kilometres come from the driver, the price from the invoice or otherwise from the order — if it is missing, tap “Price missing”.',
       filterMissing: 'Incomplete',
@@ -1757,8 +1743,8 @@ export const translations = {
       emptyAll: 'No completed orders yet',
     },
     chefOwnOrder: {
-      headerSubtitle: 'NEW ORDER',
-      editHeaderSubtitle: 'EDIT ORDER',
+      headerSubtitle: 'New order',
+      editHeaderSubtitle: 'Edit order',
       cargoTypeLabel: 'Load type',
       cargoTypeKomplett: 'Full load',
       cargoTypeBeilader: 'Part load',
@@ -1803,8 +1789,8 @@ export const translations = {
       failed: 'The order could not be deleted.',
     },
     chefExternalOrder: {
-      headerSubtitle: 'EXTERNAL ORDER',
-      editHeaderSubtitle: 'EDIT EXTERNAL ORDER',
+      headerSubtitle: 'New external order',
+      editHeaderSubtitle: 'Edit external order',
       notFound: 'Order not found',
       hint: 'Order creation for external carriers (subcontractors). Pages 2 and 3 of the generated transport order (terms, declaration, agreement) are fixed and always the same.',
       orderNrLabel: 'Order number',
@@ -1861,7 +1847,7 @@ export const translations = {
       invoiceHint: 'The invoice goes to the client (or the loading site if no client is entered) — not to the external carrier.',
     },
     chefExternalOrdersList: {
-      headerSubtitle: 'EXTERNAL ORDERS',
+      headerSubtitle: 'External orders',
       title: 'External Orders',
       addButton: '+ New',
       loadFailed: 'Could not load orders',
@@ -1881,7 +1867,7 @@ export const translations = {
       periodNext: 'Next',
       emptyPeriod: 'No orders in this period',
       emptyPeriodSub: 'Choose another period above.',
-      headerSubtitle: 'ORDERS',
+      headerSubtitle: 'Orders',
       externalUnassigned: 'External order · not assigned yet',
       selectExternalAccess: 'Select external driver',
       noExternalAccess: 'No valid external driver access yet.',
@@ -1894,11 +1880,6 @@ export const translations = {
       editButton: 'Edit',
       loadingOn: 'Loading date:',
       completedOn: 'Completed on',
-    },
-    chefMap: {
-      headerSubtitle: 'MAP',
-      placeholderTitle: 'Map View',
-      placeholderSubtext: 'Map integration coming soon',
     },
     chefOrderDetail: {
       convertButton: 'Convert to external order',
@@ -1993,25 +1974,13 @@ export const translations = {
         'Letterhead and photo are preprinted on the invoice paper — the file only prints the area in between. Downloading saves automatically. Changes here never affect the order.',
     },
     chefProfile: {
-      headerSubtitle: 'MANAGER',
+      headerSubtitle: 'Manager',
       tabProfile: 'Profile',
       tabManagement: 'Management',
       accountBadge: 'Manager Account',
       statsDrivers: 'Drivers',
       statsOrdersMonth: 'Orders this month',
       statsUnbilled: 'Not yet invoiced',
-      createDriverCardTitle: 'Manage Drivers',
-      createDriverCardDesc: 'Create and edit driver accounts for your team',
-      createDriverCardButton: 'Manage Drivers',
-      vehiclesCardTitle: 'Manage Trucks',
-      vehiclesCardDesc: 'Add your own trucks and see odometer readings from the fuel log',
-      vehiclesCardButton: 'Manage Trucks',
-      trailersCardTitle: 'Manage Trailers',
-      trailersCardDesc: 'Add trailers and get reminded of their inspection in time',
-      trailersCardButton: 'Manage Trailers',
-      carsCardTitle: 'Manage Cars',
-      carsCardDesc: 'Add cars so the app reminds you of their inspection',
-      carsCardButton: 'Manage Cars',
       accountSection: 'Manage account',
       accountCardDesc: 'Change the display name and password of your own account',
       accountCardButton: 'Manage account',
@@ -2039,11 +2008,11 @@ export const translations = {
       offlineHint: 'The account cannot be changed in offline mode.',
     },
     chefAccount: {
-      headerSubtitle: 'MANAGE ACCOUNT',
+      headerSubtitle: 'Manage account',
       title: 'My account',
     },
     weekOverview: {
-      headerSubtitle: 'WEEKLY OVERVIEW',
+      headerSubtitle: 'Weekly overview',
       weekLabel: 'Week {n}',
       prevWeek: 'Previous week',
       nextWeek: 'Next week',
@@ -2111,7 +2080,7 @@ export const translations = {
       markFailed: 'Could not be changed.',
     },
     chefBosses: {
-      headerSubtitle: 'MANAGER ACCOUNTS',
+      headerSubtitle: 'Manager accounts',
       warningTitle: 'Full access',
       warningText:
         'A manager account sees every order, invoice, driver and fuel entry and can change everything. Only create one for people who really need it.',
@@ -2144,7 +2113,7 @@ export const translations = {
       passwordTooShort: 'The password must be at least 8 characters.',
     },
     driversList: {
-      headerSubtitle: 'MANAGE DRIVERS',
+      headerSubtitle: 'Drivers',
       title: 'Drivers',
       addButton: '+ Create Driver',
       emptyState: 'No drivers yet',
@@ -2156,8 +2125,8 @@ export const translations = {
     },
     vehicles: {
       newButton: '+ New',
-      newHeaderSubtitle: 'ADD TRUCK',
-      headerSubtitle: 'MANAGE TRUCKS',
+      newHeaderSubtitle: 'Add truck',
+      headerSubtitle: 'Trucks',
       title: 'Trucks',
       addSectionTitle: 'Add a truck',
       addPlaceholder: 'License plate, e.g. GR400FX',
@@ -2170,7 +2139,7 @@ export const translations = {
       yearLabel: 'Year built',
       notSet: 'Not set',
       editButton: 'Edit',
-      editHeaderSubtitle: 'EDIT TRUCK',
+      editHeaderSubtitle: 'Edit truck',
       editTitle: 'Edit truck',
       plateLabel: 'License plate',
       plateChangeHint: 'Enter a new plate and save: refuellings, orders and the assigned driver are switched over. Odometer and service carry on.',
@@ -2254,9 +2223,9 @@ export const translations = {
     },
     cars: {
       newButton: '+ New',
-      newHeaderSubtitle: 'ADD CAR',
-      headerSubtitle: 'MANAGE CARS',
-      editHeaderSubtitle: 'EDIT CAR',
+      newHeaderSubtitle: 'Add car',
+      headerSubtitle: 'Cars',
+      editHeaderSubtitle: 'Edit car',
       title: 'Cars',
       addSectionTitle: 'Add car',
       addPlaceholder: 'License plate, e.g. GR123AB',
@@ -2292,9 +2261,9 @@ export const translations = {
     },
     trailers: {
       newButton: '+ New',
-      newHeaderSubtitle: 'ADD TRAILER',
-      headerSubtitle: 'MANAGE TRAILERS',
-      editHeaderSubtitle: 'EDIT TRAILER',
+      newHeaderSubtitle: 'Add trailer',
+      headerSubtitle: 'Trailers',
+      editHeaderSubtitle: 'Edit trailer',
       title: 'Trailers',
       addSectionTitle: 'Add a trailer',
       addPlaceholder: 'License plate, e.g. GR123AB',
@@ -2354,7 +2323,7 @@ export const translations = {
       permitBannerMany: 'trailer permits need renewing.',
     },
     invoices: {
-      headerSubtitle: 'INVOICES',
+      headerSubtitle: 'Invoices',
       tabOpen: 'To invoice',
       tabCreated: 'Created',
       openHint: 'Completed orders that are not on an invoice yet — by customer. Tap to open the order and create the invoice there.',
@@ -2370,7 +2339,7 @@ export const translations = {
       dashboardButton: 'Invoices',
     },
     reminders: {
-      headerSubtitle: 'REMINDERS',
+      headerSubtitle: 'Reminders',
       title: 'Reminders',
       newBadge: 'NEW',
       hint: 'New reminders also show on the dashboard on their first day. Here they stay until they are done.',
@@ -2379,7 +2348,7 @@ export const translations = {
     },
     createDriver: {
       alertPasswordTooShort: 'The password must have at least 8 characters.',
-      headerSubtitle: 'CREATE DRIVER',
+      headerSubtitle: 'Create driver',
       title: 'Create Driver',
       description: 'Set a username and password for the new driver',
       usernamePlaceholder: 'Username',
@@ -2395,7 +2364,7 @@ export const translations = {
     },
     editDriver: {
       alertPasswordTooShort: 'The password must have at least 8 characters.',
-      headerSubtitle: 'EDIT DRIVER',
+      headerSubtitle: 'Edit driver',
       title: 'Edit Driver',
       usernameLabel: 'Username',
       vehicleLabel: 'Truck',
@@ -2417,7 +2386,7 @@ export const translations = {
       alertDeleteFailed: 'Could not delete driver',
     },
     driverDashboard: {
-      headerSubtitle: 'DRIVER',
+      headerSubtitle: 'Driver',
       myOrders: 'MY ORDERS',
       emptyOrders: 'No assigned orders',
       emptyOrdersSub: 'Orders will be assigned by your manager',
@@ -2436,7 +2405,7 @@ export const translations = {
       errorUnknownPlate: 'This license plate is not in the fleet. Please check it or ask your manager.',
       errorKmJump: 'The odometer is more than 10,000 km above the last reading of this truck. Please check it.',
       errorFutureDate: 'The date must not be in the future.',
-      headerSubtitle: 'FUEL LOG',
+      headerSubtitle: 'Fuel log',
       formTitle: 'ADD FUEL ENTRY',
       listTitle: 'MY FUEL ENTRIES',
       fieldDate: 'Date',
@@ -2473,7 +2442,7 @@ export const translations = {
     driverOrderDetail: {
       alertAlreadyCompleted: 'This order has already been completed.',
       alertKmTooHigh: 'There are more than 10,000 km between start and unloading. Please check the odometer readings.',
-      headerSubtitle: 'ORDER DETAILS',
+      headerSubtitle: 'Order',
       back: 'Back to overview',
       notFound: 'Order not found',
       orderNumber: 'Order number',
@@ -2524,6 +2493,7 @@ export const translations = {
       alertCompleted: 'Order was marked as completed',
       alertCompleteFailed: 'Could not complete the order',
       alreadyCompleted: 'This order is completed.',
+      routeLink: 'Directions',
     },
     orderConfirmation: {
       sectionTitle: 'Order confirmation',
@@ -2599,7 +2569,7 @@ export const translations = {
     },
     orderDraft: {
       button: 'Drafts',
-      headerSubtitle: 'DRAFTS',
+      headerSubtitle: 'Drafts',
       title: 'Drafts',
       pageHint: 'Orders you started but have not saved yet — on this device. Tap to continue.',
       empty: 'No drafts',
@@ -2715,7 +2685,7 @@ export const translations = {
       renamed: 'The username was changed. The driver now logs in with "{username}".',
     },
     externalDriver: {
-      headerSubtitle: 'EXTERNAL DRIVER',
+      headerSubtitle: 'External driver',
       myOrders: 'MY ORDERS',
       openSection: 'OPEN',
       completedSection: 'COMPLETED',
@@ -2782,7 +2752,7 @@ export const translations = {
       scanDiscardConfirm: 'Discard',
     },
     driverProfile: {
-      headerSubtitle: 'DRIVER',
+      headerSubtitle: 'Driver',
       accountBadge: 'Driver Account',
       statsOpenOrders: 'Open orders',
       statsCompleted: 'Completed',

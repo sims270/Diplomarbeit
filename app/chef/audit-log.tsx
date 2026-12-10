@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { Header } from '@/components/header';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Colors, Spacing, Typography } from '@/constants/theme';
@@ -46,7 +46,6 @@ export default function AuditLogScreen() {
   const styles = useThemedStyles(createStyles);
   const { c } = useAppTheme();
   const { t } = useTranslation();
-  const router = useRouter();
 
   const [area, setArea] = useState<AuditArea>('all');
   const [entries, setEntries] = useState<AuditEntry[]>([]);
@@ -177,7 +176,7 @@ export default function AuditLogScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('auditLog', 'headerSubtitle')} code="CH" />
+      <Header title={t('auditLog', 'headerSubtitle')} back code="CH" />
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -185,10 +184,6 @@ export default function AuditLogScreen() {
           <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor={c.tint} />
         }
       >
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <Text style={styles.sectionTitle}>{t('auditLog', 'title')}</Text>
         <Text style={styles.hint}>{t('auditLog', 'hint')}</Text>
 
@@ -287,8 +282,6 @@ const createStyles = (theme: AppTheme) => {
       ...u.column,
       paddingBottom: Spacing.xl,
     },
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     sectionTitle: u.sectionTitle,
     hint: {
       ...u.hint,

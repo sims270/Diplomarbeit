@@ -15,13 +15,15 @@ import { Colors, Layout, Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { dateToTimeString, formatDateRange, timestampToGerman } from '@/lib/dateFormat';
 import { companyOf, formatStopTermin } from '@/lib/extraStops';
+import { openRoute } from '@/lib/maps';
 import { formatTimeWindow } from '@/lib/pdfLayout';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const EMPTY = '—';
 
@@ -33,6 +35,7 @@ const EMPTY = '—';
  */
 export default function ExternalOrderDetailScreen() {
   const styles = useThemedStyles(createStyles);
+  const insets = useSafeAreaInsets();
   const { c, scheme } = useAppTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -91,7 +94,7 @@ export default function ExternalOrderDetailScreen() {
         try {
           await completeMyOrder(order.id);
           setOrder((await getMyOrder(order.id)) ?? null);
-          showAlert(t('common', 'success'), t('driverOrderDetail', 'alertCompleted'));
+          showToast(t('driverOrderDetail', 'alertCompleted'));
         } catch (error) {
           const message =
             error instanceof Error ? error.message : t('driverOrderDetail', 'alertCompleteFailed');
@@ -117,7 +120,7 @@ export default function ExternalOrderDetailScreen() {
       setOrder(updated ?? null);
       setLicensePlate(updated?.licensePlate ?? '');
       setDriverName(updated?.driverName ?? '');
-      showAlert(t('common', 'success'), t('externalDriver', 'alertDriverSaved'));
+      showToast(t('externalDriver', 'alertDriverSaved'));
     } catch (error) {
       const message =
         error instanceof Error ? error.message : t('externalDriver', 'alertDriverSaveFailed');
@@ -162,13 +165,10 @@ export default function ExternalOrderDetailScreen() {
       const updated = await getMyOrder(order.id);
       setOrder(updated ?? null);
       const deadline = updated ? withdrawDeadline(updated) : null;
-      showAlert(
-        t('common', 'success'),
-        t('orderConfirmation', 'confirmedSuccess').replace(
+      showToast(t('orderConfirmation', 'confirmedSuccess').replace(
           '{time}',
           deadline ? dateToTimeString(deadline) : ''
-        )
-      );
+        ));
     } catch (error) {
       showAlert(t('common', 'error'), confirmationError(error));
     } finally {
@@ -185,7 +185,7 @@ export default function ExternalOrderDetailScreen() {
         setIsWithdrawing(true);
         try {
           await withdrawMyOrder(order.id);
-          showAlert(t('common', 'success'), t('orderConfirmation', 'withdrawn'));
+          showToast(t('orderConfirmation', 'withdrawn'));
           // Der Auftrag ist ihm entzogen und hier nicht mehr abrufbar.
           router.back();
         } catch (error) {
@@ -205,6 +205,28 @@ export default function ExternalOrderDetailScreen() {
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
       <Text style={styles.value}>{value || EMPTY}</Text>
+    </View>
+  );
+
+  // Adresse mit "Route": öffnet die Karten-App mit Navigation (lib/maps.ts).
+  const renderAddressRow = (label: string, company: string, address: string) => (
+    <View style={styles.row}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={styles.addressValue}>
+        <Text style={styles.value}>{address || EMPTY}</Text>
+        {address?.trim() ? (
+          <FluidPressable
+            style={styles.routeLink}
+            onPress={() => openRoute(company ?? '', address)}
+            hitSlop={8}
+            accessibilityRole="link"
+            accessibilityLabel={`${t('driverOrderDetail', 'routeLink')}: ${address}`}
+          >
+            <MaterialIcons name="directions" size={16} color={c.tint} />
+            <Text style={styles.routeLinkText}>{t('driverOrderDetail', 'routeLink')}</Text>
+          </FluidPressable>
+        ) : null}
+      </View>
     </View>
   );
 
@@ -294,7 +316,7 @@ export default function ExternalOrderDetailScreen() {
   };
 
   const header = (
-    <Header title="TRANSLOG PRO" subtitle={t('driverOrderDetail', 'headerSubtitle')} />
+    <Header title={t('driverOrderDetail', 'headerSubtitle')} back />
   );
 
   if (order === undefined) {
@@ -312,9 +334,6 @@ export default function ExternalOrderDetailScreen() {
         {header}
         <View style={styles.emptyState}>
           <Text style={styles.emptyStateText}>{t('driverOrderDetail', 'notFound')}</Text>
-          <FluidPressable style={styles.backLink} onPress={() => router.back()}>
-            <Text style={styles.backLinkText}>← {t('driverOrderDetail', 'back')}</Text>
-          </FluidPressable>
         </View>
       </View>
     );
@@ -325,10 +344,6 @@ export default function ExternalOrderDetailScreen() {
       {header}
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-        <FluidPressable style={styles.backLink} onPress={() => router.back()}>
-          <Text style={styles.backLinkText}>← {t('driverOrderDetail', 'back')}</Text>
-        </FluidPressable>
-
         <View style={styles.orderHeaderCard}>
           <View>
             <Text style={styles.orderNumberLabel}>{t('driverOrderDetail', 'orderNumber')}</Text>
@@ -356,7 +371,7 @@ export default function ExternalOrderDetailScreen() {
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('driverOrderDetail', 'pickupSection')}</Text>
               {renderRow(t('driverOrderDetail', 'companyLabel'), order.loadingCompany)}
-              {renderRow(t('driverOrderDetail', 'addressLabel'), order.loadingAddress)}
+              {renderAddressRow(t('driverOrderDetail', 'addressLabel'), order.loadingCompany, order.loadingAddress)}
               {renderRow(t('driverOrderDetail', 'dateLabel'), formatDate(order.loadingDate, order.loadingDateUntil))}
               {renderRow(
                 t('driverOrderDetail', 'timeLabel'),
@@ -370,7 +385,7 @@ export default function ExternalOrderDetailScreen() {
                     t('extraStops', 'loadingStop').replace('{n}', String(index + 2)),
                     companyOf(stop, order.loadingCompany)
                   )}
-                  {renderRow(t('driverOrderDetail', 'addressLabel'), stop.address)}
+                  {renderAddressRow(t('driverOrderDetail', 'addressLabel'), companyOf(stop, order.loadingCompany), stop.address)}
                   {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
                 </View>
               ))}
@@ -380,7 +395,7 @@ export default function ExternalOrderDetailScreen() {
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('driverOrderDetail', 'deliverySection')}</Text>
               {renderRow(t('driverOrderDetail', 'companyLabel'), order.unloadingCompany)}
-              {renderRow(t('driverOrderDetail', 'addressLabel'), order.unloadingAddress)}
+              {renderAddressRow(t('driverOrderDetail', 'addressLabel'), order.unloadingCompany, order.unloadingAddress)}
               {renderRow(t('driverOrderDetail', 'dateLabel'), formatDate(order.unloadingDate, order.unloadingDateUntil))}
               {renderRow(
                 t('driverOrderDetail', 'timeLabel'),
@@ -393,7 +408,7 @@ export default function ExternalOrderDetailScreen() {
                     t('extraStops', 'unloadingStop').replace('{n}', String(index + 2)),
                     companyOf(stop, order.unloadingCompany)
                   )}
-                  {renderRow(t('driverOrderDetail', 'addressLabel'), stop.address)}
+                  {renderAddressRow(t('driverOrderDetail', 'addressLabel'), companyOf(stop, order.unloadingCompany), stop.address)}
                   {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
                 </View>
               ))}
@@ -468,9 +483,15 @@ export default function ExternalOrderDetailScreen() {
 
         {isCompleted ? (
           <Text style={styles.completedNote}>✓ {t('driverOrderDetail', 'alreadyCompleted')}</Text>
-        ) : (
+        ) : null}
+      </ScrollView>
+
+      {/* Fest unten statt am Ende der langen Seite. Ohne Tab-Leiste darunter
+          hält die Leiste den Abstand zur Gestenleiste selbst. */}
+      {!isCompleted && (
+        <View style={[styles.bottomBar, { paddingBottom: Spacing.sm + insets.bottom }]}>
           <FluidPressable
-            style={[styles.completeButton, isCompleting && styles.completeButtonDisabled]}
+            style={[styles.completeButton, styles.bottomBarButton, isCompleting && styles.completeButtonDisabled]}
             onPress={handleComplete}
             disabled={isCompleting}
           >
@@ -482,8 +503,8 @@ export default function ExternalOrderDetailScreen() {
               </Text>
             )}
           </FluidPressable>
-        )}
-      </ScrollView>
+        </View>
+      )}
     </View>
   );
 }
@@ -502,8 +523,34 @@ const createStyles = (theme: AppTheme) => {
     loading: {
       marginTop: Spacing.xl,
     },
-    backLink: u.backButton,
-    backLinkText: u.backButtonText,
+    bottomBar: {
+      alignItems: 'center',
+      paddingHorizontal: Spacing.md,
+      paddingTop: Spacing.sm,
+      backgroundColor: c.barSolid,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.separator,
+    },
+    bottomBarButton: {
+      width: '100%',
+      maxWidth: Layout.contentMaxWidth,
+    },
+    addressValue: {
+      flexShrink: 1,
+      alignItems: 'flex-end',
+      gap: Spacing.xxs,
+    },
+    routeLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingVertical: 2,
+    },
+    routeLinkText: {
+      ...Typography.subhead,
+      fontWeight: '600',
+      color: c.tint,
+    },
     orderHeaderCard: {
       ...u.card,
       flexDirection: 'row',

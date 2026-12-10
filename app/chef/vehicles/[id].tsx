@@ -20,7 +20,7 @@ import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { isoToGerman } from '@/lib/dateFormat';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -158,7 +158,7 @@ export default function EditVehicleScreen() {
           serviceInterval === null ? lastServiceKm : lastServiceKm ?? kmStand ?? 0,
         pickerlDueDate: pickerlDueDate || null,
       });
-      showAlert(t('common', 'success'), `"${savedPlate}" ${t('vehicles', 'alertSaved')}`);
+      showToast(`"${savedPlate}" ${t('vehicles', 'alertSaved')}`);
       router.back();
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
@@ -181,10 +181,7 @@ export default function EditVehicleScreen() {
     setIsRetiring(true);
     try {
       await setVehicleRetired(params.id, retired);
-      showAlert(
-        t('common', 'success'),
-        `"${label}" ${t('vehicles', retired ? 'alertRetired' : 'alertReactivated')}`
-      );
+      showToast(`"${label}" ${t('vehicles', retired ? 'alertRetired' : 'alertReactivated')}`);
       router.back();
     } catch (error) {
       showAlert(
@@ -206,7 +203,7 @@ export default function EditVehicleScreen() {
         setIsDeleting(true);
         try {
           await deleteVehicle(params.id);
-          showAlert(t('common', 'success'), `"${label}" ${t('vehicles', 'alertDeleted')}`);
+          showToast(`"${label}" ${t('vehicles', 'alertDeleted')}`);
           router.back();
         } catch (error) {
           const message = error instanceof Error ? error.message : '';
@@ -233,7 +230,7 @@ export default function EditVehicleScreen() {
         setIsServicing(true);
         try {
           await markServiceDone(params.id, kmStand ?? 0);
-          showAlert(t('common', 'success'), `"${label}" ${t('vehicles', 'alertServiceDone')}`);
+          showToast(`"${label}" ${t('vehicles', 'alertServiceDone')}`);
           router.back();
         } catch (error) {
           showAlert(
@@ -263,10 +260,7 @@ export default function EditVehicleScreen() {
         setIsPickerlSaving(true);
         try {
           const next = await markPickerlDone(params.id, pickerlDueDate);
-          showAlert(
-            t('common', 'success'),
-            `"${label}": ${t('vehicles', 'alertPickerlDone')} ${isoToGerman(next)}`
-          );
+          showToast(`"${label}": ${t('vehicles', 'alertPickerlDone')} ${isoToGerman(next)}`);
           router.back();
         } catch (error) {
           showAlert(
@@ -301,16 +295,12 @@ export default function EditVehicleScreen() {
   return (
     <View style={styles.container}>
       <Header
-        title="TRANSLOG PRO"
-        subtitle={t('vehicles', 'editHeaderSubtitle')}
+        title={t('vehicles', 'editHeaderSubtitle')} back
+ 
         code="CH"
-      />
+ />
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>{t('vehicles', 'editTitle')}</Text>
 
@@ -586,8 +576,6 @@ const createStyles = (theme: AppTheme) => {
       flex: 1,
     },
     contentInner: u.narrowColumn,
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     card: u.card,
     sectionTitle: {
       ...Typography.title3,

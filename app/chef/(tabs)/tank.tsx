@@ -18,7 +18,7 @@ import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-the
 import { uiStyles } from '@/constants/ui-styles';
 import { useAuth } from '@/app/context/AuthContext';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert } from '@/lib/alert';
+import { showAlert, showToast } from '@/lib/alert';
 import { useRouter } from 'expo-router';
 import { type ComponentProps, useEffect, useState } from 'react';
 import {
@@ -122,10 +122,7 @@ export default function ChefTankTabScreen() {
       const result = await exportTankEntries({ chooseNewFile });
       if (result.savedTo === 'file') {
         setExportFileName(result.fileName);
-        showAlert(
-          t('common', 'success'),
-          `${t('chefDashboard', 'exportSavedTo')} "${result.fileName}"`
-        );
+        showToast(`${t('chefDashboard', 'exportSavedTo')} "${result.fileName}"`);
       }
     } catch (error) {
       // Dialog weggeklickt — der Chef weiß, dass er abgebrochen hat.
@@ -148,10 +145,7 @@ export default function ChefTankTabScreen() {
       const result = await exportRevenueList({ chooseNewFile });
       if (result.savedTo === 'file') {
         setRevenueFileName(result.fileName);
-        showAlert(
-          t('common', 'success'),
-          `${t('chefDashboard', 'exportUmsatzlisteSavedTo')} "${result.fileName}"`
-        );
+        showToast(`${t('chefDashboard', 'exportUmsatzlisteSavedTo')} "${result.fileName}"`);
       }
     } catch (error) {
       if (error instanceof SaveCancelledError) return;
@@ -171,10 +165,7 @@ export default function ChefTankTabScreen() {
       const result = await exportWeeklyRevenueList({ chooseNewFile });
       if (result.savedTo === 'file') {
         setWeeklyFileName(result.fileName);
-        showAlert(
-          t('common', 'success'),
-          `${t('chefDashboard', 'exportUmsatzliste2SavedTo')} "${result.fileName}"`
-        );
+        showToast(`${t('chefDashboard', 'exportUmsatzliste2SavedTo')} "${result.fileName}"`);
       }
     } catch (error) {
       if (error instanceof SaveCancelledError) return;
@@ -194,10 +185,7 @@ export default function ChefTankTabScreen() {
       const result = await exportExternalProfitList({ chooseNewFile });
       if (result.savedTo === 'file') {
         setProfitFileName(result.fileName);
-        showAlert(
-          t('common', 'success'),
-          `${t('chefDashboard', 'exportGewinnlisteSavedTo')} "${result.fileName}"`
-        );
+        showToast(`${t('chefDashboard', 'exportGewinnlisteSavedTo')} "${result.fileName}"`);
       }
     } catch (error) {
       if (error instanceof SaveCancelledError) return;
@@ -217,10 +205,7 @@ export default function ChefTankTabScreen() {
       const result = await exportTravelCosts({ chooseNewFile });
       if (result.savedTo === 'file') {
         setTravelFileName(result.fileName);
-        showAlert(
-          t('common', 'success'),
-          `${t('chefDashboard', 'exportReisekostenSavedTo')} "${result.fileName}"`
-        );
+        showToast(`${t('chefDashboard', 'exportReisekostenSavedTo')} "${result.fileName}"`);
       }
     } catch (error) {
       if (error instanceof SaveCancelledError) return;

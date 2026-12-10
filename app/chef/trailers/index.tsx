@@ -72,13 +72,9 @@ export default function ChefTrailersScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('trailers', 'headerSubtitle')} code="CH" />
+      <Header title={t('trailers', 'headerSubtitle')} back code="CH" />
 
       <View style={styles.content}>
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>
             {t('trailers', 'title')} ({trailers.length})
@@ -181,8 +177,6 @@ const createStyles = (theme: AppTheme) => {
       ...u.column,
       flex: 1,
     },
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     sectionHeader: {
       flexDirection: 'row',
       flexWrap: 'wrap',

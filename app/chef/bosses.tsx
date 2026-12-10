@@ -18,7 +18,7 @@ import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { WEAK_PASSWORD } from '@/lib/functionError';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { isoToGerman } from '@/lib/dateFormat';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -112,7 +112,7 @@ export default function ChefBossesScreen() {
       setUsername('');
       setName('');
       setPassword('');
-      showAlert(t('common', 'success'), t('chefBosses', 'created'));
+      showToast(t('chefBosses', 'created'));
       load();
     } catch (error) {
       const message = error instanceof Error ? error.message : undefined;
@@ -140,10 +140,7 @@ export default function ChefBossesScreen() {
     setBusy(true);
     try {
       await resetBossPassword(resetFor.id, resetPassword);
-      showAlert(
-        t('common', 'success'),
-        t('chefBosses', 'resetPasswordDone').replace('{username}', resetFor.username)
-      );
+      showToast(t('chefBosses', 'resetPasswordDone').replace('{username}', resetFor.username));
       setResetFor(null);
       setResetPassword('');
     } catch (error) {
@@ -190,20 +187,16 @@ export default function ChefBossesScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('chefBosses', 'headerSubtitle')} code="CH" />
+      <Header title={t('chefBosses', 'headerSubtitle')} back
+        onBack={() => (router.canGoBack() ? router.back() : router.replace('/chef/profile'))}
+        code="CH"
+      />
 
       <ScrollView
         style={styles.content}
         contentContainerStyle={styles.contentInner}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
       >
-        <FluidPressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/chef/profile'))}
-          style={styles.backButton}
-        >
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         {/* Was ein zweites Chef-Konto bedeutet, bevor man eines anlegt. */}
         <View style={styles.warning}>
           <Text style={styles.warningTitle}>{t('chefBosses', 'warningTitle')}</Text>
@@ -391,8 +384,6 @@ const createStyles = (theme: AppTheme) => {
       flex: 1,
     },
     contentInner: u.formColumn,
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     warning: {
       backgroundColor: c.tintSoft,
       borderRadius: Radius.md,

@@ -9,7 +9,7 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useTranslation } from "@/hooks/use-translation";
 import { useRouter } from "expo-router";
 import React from "react";
-import { StyleSheet, Switch } from "react-native";
+import { StyleSheet } from "react-native";
 
 export default function SettingsScreen() {
   const styles = useThemedStyles(createStyles);
@@ -19,8 +19,6 @@ export default function SettingsScreen() {
   const {
     themePreference,
     setThemePreference,
-    notificationsEnabled,
-    setNotificationsEnabled,
     language,
     setLanguage,
   } = useSettings();
@@ -115,23 +113,9 @@ export default function SettingsScreen() {
           })}
         </ThemedView>
 
-        <ThemedText type="defaultSemiBold" style={styles.sectionTitle}>
-          {t("settings", "sectionNotifications")}
-        </ThemedText>
-
-        <ThemedView style={styles.switchRow}>
-          <ThemedText style={styles.switchLabel}>
-            {t("settings", "notificationsLabel")}
-          </ThemedText>
-          <Switch
-            value={notificationsEnabled}
-            onValueChange={setNotificationsEnabled}
-            trackColor={{ true: themeColors.tintFill, false: themeColors.surfaceTertiary }}
-            thumbColor="#FFFFFF"
-            // react-native-web färbt den Knopf sonst türkis (#009688)
-            {...({ activeThumbColor: "#FFFFFF" } as object)}
-          />
-        </ThemedView>
+        {/* Der Schalter "Mitteilungen" ist ausgeblendet, bis es echte
+            Mitteilungen gibt: Sein Wert (settings-context) wird noch nirgends
+            gelesen und würde etwas versprechen, das die App nicht tut. */}
 
         <FluidPressable
           style={[styles.backButton, { borderColor: themeColors.tint }]}
@@ -198,21 +182,6 @@ const createStyles = (theme: AppTheme) => {
       paddingHorizontal: Spacing.xxs,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    switchRow: {
-      minHeight: 52,
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      gap: Spacing.sm,
-      paddingHorizontal: Spacing.md,
-      borderRadius: Radius.md,
-      backgroundColor: c.surfaceSecondary,
-      marginBottom: Spacing.lg,
-    },
-    switchLabel: {
-      ...Typography.body,
-      flexShrink: 1,
     },
     backButton: {
       ...u.tintedButton,

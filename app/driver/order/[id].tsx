@@ -7,6 +7,7 @@ import {
   type OdometerReadings,
   type Order,
 } from '@/app/services/orderService';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { OrderDocuments } from '@/components/OrderDocuments';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
@@ -14,11 +15,12 @@ import { Colors, Layout, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { formatDateRange, timestampToGerman } from '@/lib/dateFormat';
 import { companyOf, formatStopTermin } from '@/lib/extraStops';
+import { openRoute } from '@/lib/maps';
 import { formatTimeWindow } from '@/lib/pdfLayout';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -59,7 +61,6 @@ export default function DriverOrderDetailScreen() {
   const styles = useThemedStyles(createStyles);
   const { c, scheme } = useAppTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
   const { t } = useTranslation();
   const { user } = useAuth();
 
@@ -300,7 +301,7 @@ export default function DriverOrderDetailScreen() {
         setIsCompleting(true);
         try {
           setOrder(await completeOrder(order.id, odometer));
-          showAlert(t('common', 'success'), t('driverOrderDetail', 'alertCompleted'));
+          showToast(t('driverOrderDetail', 'alertCompleted'));
         } catch (error) {
           // Feste Kennungen aus 20261119130000_complete_order_once.sql.
           const message = error instanceof Error ? error.message : '';
@@ -330,12 +331,35 @@ export default function DriverOrderDetailScreen() {
     </View>
   );
 
+  // Adresse mit "Route": öffnet die Karten-App mit Navigation (lib/maps.ts),
+  // damit der Fahrer die Adresse nicht abtippen muss.
+  const renderAddressRow = (label: string, company: string, address: string) => (
+    <View style={styles.row}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={styles.addressValue}>
+        <Text style={styles.value}>{address || EMPTY}</Text>
+        {address?.trim() ? (
+          <FluidPressable
+            style={styles.routeLink}
+            onPress={() => openRoute(company ?? '', address)}
+            hitSlop={8}
+            accessibilityRole="link"
+            accessibilityLabel={`${t('driverOrderDetail', 'routeLink')}: ${address}`}
+          >
+            <MaterialIcons name="directions" size={16} color={c.tint} />
+            <Text style={styles.routeLinkText}>{t('driverOrderDetail', 'routeLink')}</Text>
+          </FluidPressable>
+        ) : null}
+      </View>
+    </View>
+  );
+
   const header = (
     <Header
-      title="TRANSLOG PRO"
-      subtitle={t('driverOrderDetail', 'headerSubtitle')}
+      title={t('driverOrderDetail', 'headerSubtitle')} back
+ 
       code={user?.username?.[0]?.toUpperCase() || 'U'}
-    />
+ />
   );
 
   if (order === undefined) {
@@ -353,9 +377,6 @@ export default function DriverOrderDetailScreen() {
         {header}
         <View style={styles.emptyState}>
           <Text style={styles.emptyStateText}>{t('driverOrderDetail', 'notFound')}</Text>
-          <FluidPressable style={styles.backLink} onPress={() => router.back()}>
-            <Text style={styles.backLinkText}>← {t('driverOrderDetail', 'back')}</Text>
-          </FluidPressable>
         </View>
       </View>
     );
@@ -366,10 +387,6 @@ export default function DriverOrderDetailScreen() {
       {header}
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-        <FluidPressable style={styles.backLink} onPress={() => router.back()}>
-          <Text style={styles.backLinkText}>← {t('driverOrderDetail', 'back')}</Text>
-        </FluidPressable>
-
         <View style={styles.orderHeaderCard}>
           <View>
             <Text style={styles.orderNumberLabel}>{t('driverOrderDetail', 'orderNumber')}</Text>
@@ -386,7 +403,7 @@ export default function DriverOrderDetailScreen() {
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('driverOrderDetail', 'pickupSection')}</Text>
               {renderRow(t('driverOrderDetail', 'companyLabel'), order.loadingCompany)}
-              {renderRow(t('driverOrderDetail', 'addressLabel'), order.loadingAddress)}
+              {renderAddressRow(t('driverOrderDetail', 'addressLabel'), order.loadingCompany, order.loadingAddress)}
               {renderRow(t('driverOrderDetail', 'dateLabel'), formatDate(order.loadingDate, order.loadingDateUntil))}
               {renderRow(
                 t('driverOrderDetail', 'timeLabel'),
@@ -399,7 +416,7 @@ export default function DriverOrderDetailScreen() {
                     t('extraStops', 'loadingStop').replace('{n}', String(index + 2)),
                     companyOf(stop, order.loadingCompany)
                   )}
-                  {renderRow(t('driverOrderDetail', 'addressLabel'), stop.address)}
+                  {renderAddressRow(t('driverOrderDetail', 'addressLabel'), companyOf(stop, order.loadingCompany), stop.address)}
                   {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
                 </View>
               ))}
@@ -410,7 +427,7 @@ export default function DriverOrderDetailScreen() {
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('driverOrderDetail', 'deliverySection')}</Text>
               {renderRow(t('driverOrderDetail', 'companyLabel'), order.unloadingCompany)}
-              {renderRow(t('driverOrderDetail', 'addressLabel'), order.unloadingAddress)}
+              {renderAddressRow(t('driverOrderDetail', 'addressLabel'), order.unloadingCompany, order.unloadingAddress)}
               {renderRow(t('driverOrderDetail', 'dateLabel'), formatDate(order.unloadingDate, order.unloadingDateUntil))}
               {renderRow(
                 t('driverOrderDetail', 'timeLabel'),
@@ -423,7 +440,7 @@ export default function DriverOrderDetailScreen() {
                     t('extraStops', 'unloadingStop').replace('{n}', String(index + 2)),
                     companyOf(stop, order.unloadingCompany)
                   )}
-                  {renderRow(t('driverOrderDetail', 'addressLabel'), stop.address)}
+                  {renderAddressRow(t('driverOrderDetail', 'addressLabel'), companyOf(stop, order.unloadingCompany), stop.address)}
                   {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
                 </View>
               ))}
@@ -538,18 +555,6 @@ export default function DriverOrderDetailScreen() {
           )}
         </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{t('driverOrderDetail', 'infoSection')}</Text>
-          {renderRow(t('driverOrderDetail', 'createdAtLabel'), formatTimestamp(order.createdAt))}
-          {renderRow(t('driverOrderDetail', 'updatedAtLabel'), formatTimestamp(order.updatedAt))}
-          {order.completedAt
-            ? renderRow(
-                t('driverOrderDetail', 'completedAtLabel'),
-                formatTimestamp(order.completedAt)
-              )
-            : null}
-        </View>
-
         <OrderDocuments
           orderId={order.id}
           canUpload
@@ -560,8 +565,15 @@ export default function DriverOrderDetailScreen() {
         {order.status === 'completed' ? (
           <Text style={styles.completedNote}>
             ✓ {t('driverOrderDetail', 'alreadyCompleted')}
+            {order.completedAt ? `\n${t('driverOrderDetail', 'completedAtLabel')}: ${formatTimestamp(order.completedAt)}` : ''}
           </Text>
-        ) : (
+        ) : null}
+      </ScrollView>
+
+      {/* Fest unten statt am Ende der langen Seite: Der wichtigste Knopf
+          ist immer sichtbar. Die Tab-Leiste darunter hält den Safe-Area-Abstand. */}
+      {order.status !== 'completed' && (
+        <View style={styles.bottomBar}>
           <FluidPressable
             style={[styles.completeButton, isCompleting && styles.completeButtonDisabled]}
             onPress={handleComplete}
@@ -575,8 +587,8 @@ export default function DriverOrderDetailScreen() {
               </Text>
             )}
           </FluidPressable>
-        )}
-      </ScrollView>
+        </View>
+      )}
     </View>
   );
 }
@@ -595,8 +607,6 @@ const createStyles = (theme: AppTheme) => {
     loading: {
       marginTop: Spacing.xl,
     },
-    backLink: u.backButton,
-    backLinkText: u.backButtonText,
     orderHeaderCard: {
       ...u.card,
       flexDirection: 'row',
@@ -695,6 +705,32 @@ const createStyles = (theme: AppTheme) => {
     completeButton: {
       ...u.primaryButton,
       minHeight: 56,
+      width: '100%',
+      maxWidth: Layout.contentMaxWidth,
+    },
+    bottomBar: {
+      alignItems: 'center',
+      paddingHorizontal: Spacing.md,
+      paddingVertical: Spacing.sm,
+      backgroundColor: c.barSolid,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.separator,
+    },
+    addressValue: {
+      flexShrink: 1,
+      alignItems: 'flex-end',
+      gap: Spacing.xxs,
+    },
+    routeLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingVertical: 2,
+    },
+    routeLinkText: {
+      ...Typography.subhead,
+      fontWeight: '600',
+      color: c.tint,
     },
     completeButtonDisabled: u.disabled,
     completeButtonText: u.primaryButtonText,

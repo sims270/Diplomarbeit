@@ -11,7 +11,7 @@ import { Layout, Radius, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { timestampToGerman } from '@/lib/dateFormat';
 import { openDownloadUrl } from '@/lib/download';
 import { pickFile } from '@/lib/filePicker';
@@ -104,7 +104,7 @@ export function OrderDocuments({
     try {
       await uploadOrderDocument(orderId, picked);
       await load();
-      showAlert(t('common', 'success'), t('orderDocuments', 'uploadSuccess'));
+      showToast(t('orderDocuments', 'uploadSuccess'));
     } catch (error) {
       const message =
         error instanceof Error ? error.message : t('orderDocuments', 'uploadFailed');

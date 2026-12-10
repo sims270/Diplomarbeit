@@ -22,7 +22,7 @@ import { Layout, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { describeSavedPdf } from '@/lib/orderPdfFile';
 import { timestampToGerman } from '@/lib/dateFormat';
 import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
@@ -60,10 +60,7 @@ export default function EditExternalOrderScreen() {
     // Mal den Ordner-Dialog noch zeigen darf.
     const saved = await exportTransportauftragPdf(updated);
     if (saved) {
-      showAlert(
-        t('common', 'success'),
-        describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded'))
-      );
+      showToast(describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded')));
     }
     router.back();
   };
@@ -126,14 +123,14 @@ export default function EditExternalOrderScreen() {
     if (!order) return;
     await deleteExternalOrder(order.id);
     setShowDelete(false);
-    showAlert(t('common', 'success'), t('deleteOrder', 'deleted'));
+    showToast(t('deleteOrder', 'deleted'));
     router.back();
   };
 
   if (order === undefined) {
     return (
       <View style={styles.container}>
-        <Header title="TRANSLOG PRO" subtitle={t('chefExternalOrder', 'editHeaderSubtitle')} code="CH" />
+        <Header title={t('chefExternalOrder', 'editHeaderSubtitle')} back code="CH" />
         <ActivityIndicator style={styles.loading} color={c.tint} />
       </View>
     );
@@ -142,11 +139,8 @@ export default function EditExternalOrderScreen() {
   if (order === null) {
     return (
       <View style={styles.container}>
-        <Header title="TRANSLOG PRO" subtitle={t('chefExternalOrder', 'editHeaderSubtitle')} code="CH" />
+        <Header title={t('chefExternalOrder', 'editHeaderSubtitle')} back code="CH" />
         <View style={styles.content}>
-          <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-            <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-          </FluidPressable>
           <Text style={styles.errorText}>{t('chefExternalOrder', 'notFound')}</Text>
         </View>
       </View>
@@ -155,13 +149,10 @@ export default function EditExternalOrderScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('chefExternalOrder', 'editHeaderSubtitle')} code="CH" />
+      <Header title={t('chefExternalOrder', 'editHeaderSubtitle')} back code="CH" />
 
       <FormScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
         <View style={styles.topRow}>
-          <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-            <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-          </FluidPressable>
           <View style={styles.topActions}>
             <FluidPressable
               style={styles.deleteLink}
@@ -348,17 +339,16 @@ const createStyles = (theme: AppTheme) => {
       ...u.formColumn,
       paddingBottom: Spacing.xxl,
     },
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     // Duplizieren und Löschen rechts oben, gleich unauffällig.
     topActions: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: Spacing.sm,
     },
+    // Zurück steht im Header, hier bleiben nur die Aktionen, rechtsbündig.
     topRow: {
       flexDirection: 'row',
-      justifyContent: 'space-between',
+      justifyContent: 'flex-end',
       alignItems: 'center',
     },
     // Bewusst unauffällig: grau, ohne Fläche — Löschen ist die Ausnahme.

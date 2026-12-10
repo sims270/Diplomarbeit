@@ -7,7 +7,7 @@ import { Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert } from '@/lib/alert';
+import { showAlert, showToast } from '@/lib/alert';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -72,7 +72,7 @@ export function CreditNotePanel({
     try {
       await saveCreditNote(orderId, external, { nummer, datum }, betrag);
       setReceived(true);
-      showAlert(t('common', 'success'), t('creditNote', 'saved'));
+      showToast(t('creditNote', 'saved'));
       onSaved();
     } catch (error) {
       showAlert(

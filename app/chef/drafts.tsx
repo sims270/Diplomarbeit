@@ -79,13 +79,9 @@ export default function DraftsScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('orderDraft', 'headerSubtitle')} code="CH" />
+      <Header title={t('orderDraft', 'headerSubtitle')} back code="CH" />
 
       <ScrollView contentContainerStyle={styles.content}>
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <Text style={styles.sectionTitle}>
           {t('orderDraft', 'title')}
           {drafts ? ` (${drafts.length})` : ''}
@@ -155,8 +151,6 @@ const createStyles = (theme: AppTheme) => {
       ...u.formColumn,
       paddingBottom: Spacing.xxl,
     },
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     sectionTitle: {
       ...u.sectionTitle,
       marginTop: 0,

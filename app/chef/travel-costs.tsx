@@ -32,7 +32,7 @@ import {
   type TravelCostRate,
   validateTravelCostInput,
 } from '@/lib/travelCosts';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -84,7 +84,6 @@ export default function ChefTravelCostsScreen() {
   const styles = useThemedStyles(createStyles);
   const { c, scheme } = useAppTheme();
   const { t } = useTranslation();
-  const router = useRouter();
 
   const [month, setMonth] = useState(currentMonth);
   const [entries, setEntries] = useState<TravelCostEntry[]>([]);
@@ -275,17 +274,13 @@ export default function ChefTravelCostsScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('travelCosts', 'chefHeaderSubtitle')} code="CH" />
+      <Header title={t('travelCosts', 'chefHeaderSubtitle')} back code="CH" />
 
       <ScrollView
         style={styles.flex}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}
       >
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <View style={styles.filterCard}>
           <MonthPicker month={month} onChange={setMonth} />
           {drivers.length > 1 && (
@@ -482,8 +477,6 @@ const createStyles = (theme: AppTheme) => {
     container: u.screen,
     flex: { flex: 1 },
     content: { ...u.column, paddingBottom: Spacing.xl },
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     filterCard: { ...u.card, gap: Spacing.sm, marginBottom: Spacing.sm },
     chipRow: { gap: Spacing.xs },
     chip: {

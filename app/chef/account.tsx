@@ -6,7 +6,7 @@ import { Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert } from '@/lib/alert';
+import { showAlert, showToast } from '@/lib/alert';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -53,7 +53,7 @@ export default function ChefAccountScreen() {
     setBusy('name');
     try {
       await updateOwnName(name);
-      showAlert(t('common', 'success'), t('chefProfile', 'nameSaved'));
+      showToast(t('chefProfile', 'nameSaved'));
     } catch (error) {
       showAlert(t('common', 'error'), error instanceof Error ? error.message : undefined);
     } finally {
@@ -77,7 +77,7 @@ export default function ChefAccountScreen() {
       setCurrentPassword('');
       setNewPassword('');
       setRepeatPassword('');
-      showAlert(t('common', 'success'), t('chefProfile', 'passwordChanged'));
+      showToast(t('chefProfile', 'passwordChanged'));
     } catch (error) {
       const wrong = error instanceof Error && error.message === 'WRONG_CURRENT_PASSWORD';
       showAlert(
@@ -97,16 +97,12 @@ export default function ChefAccountScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('chefAccount', 'headerSubtitle')} code="CH" />
+      <Header title={t('chefAccount', 'headerSubtitle')} back
+        onBack={() => (router.canGoBack() ? router.back() : router.replace('/chef/profile'))}
+        code="CH"
+      />
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-        <FluidPressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/chef/profile'))}
-          style={styles.backButton}
-        >
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>{t('chefAccount', 'title')}</Text>
           <Text style={styles.sectionDescription}>{t('chefProfile', 'accountDesc')}</Text>
@@ -216,8 +212,6 @@ const createStyles = (theme: AppTheme) => {
       flex: 1,
     },
     contentInner: u.narrowColumn,
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     card: u.card,
     sectionTitle: {
       ...Typography.title3,

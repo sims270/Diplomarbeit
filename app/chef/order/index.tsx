@@ -29,7 +29,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { listDrafts } from '@/lib/orderDrafts';
 import { matchesSearch, parseSearch } from '@/lib/orderSearch';
 import { OrderSearchField } from '@/components/OrderSearchField';
-import { showAlert } from '@/lib/alert';
+import { showAlert, showToast } from '@/lib/alert';
 import { formatDateRange, timestampToGermanDate } from '@/lib/dateFormat';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -315,10 +315,7 @@ export default function OrdersListScreen() {
       setShowAssignModal(false);
       setSelectedOrder(null);
       setSelectedDriver(null);
-      showAlert(
-        t('common', 'success'),
-        `${t('chefDashboard', 'orderPrefix')} ${selectedOrder.orderNr} ${t('chefDashboard', 'alertAssignedSuccess')}`
-      );
+      showToast(`${t('chefDashboard', 'orderPrefix')} ${selectedOrder.orderNr} ${t('chefDashboard', 'alertAssignedSuccess')}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : undefined;
       showAlert(t('common', 'error'), message);
@@ -329,13 +326,9 @@ export default function OrdersListScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('chefOrdersList', 'headerSubtitle')} code="CH" />
+      <Header title={t('chefOrdersList', 'headerSubtitle')} back code="CH" />
 
       <View style={styles.content}>
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <OrderSearchField value={search} onChange={setSearch} />
         <OrderPeriodFilter period={period} onChange={setPeriod} />
 
@@ -607,8 +600,6 @@ const createStyles = (theme: AppTheme) => {
       ...u.column,
       flex: 1,
     },
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     sectionHeader: {
       flexDirection: 'row',
       flexWrap: 'wrap',

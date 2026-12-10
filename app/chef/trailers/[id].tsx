@@ -27,7 +27,7 @@ import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { isoToGerman } from '@/lib/dateFormat';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -224,7 +224,7 @@ export default function EditTrailerScreen() {
         description,
         pickerlDueDate: pickerlDueDate || null,
       });
-      showAlert(t('common', 'success'), `"${plate.trim().toUpperCase()}" ${t('trailers', 'alertSaved')}`);
+      showToast(`"${plate.trim().toUpperCase()}" ${t('trailers', 'alertSaved')}`);
       router.back();
     } catch (error) {
       showAlert(
@@ -247,10 +247,7 @@ export default function EditTrailerScreen() {
         setIsPickerlSaving(true);
         try {
           const next = await markTrailerPickerlDone(params.id, pickerlDueDate);
-          showAlert(
-            t('common', 'success'),
-            `"${label}": ${t('vehicles', 'alertPickerlDone')} ${isoToGerman(next)}`
-          );
+          showToast(`"${label}": ${t('vehicles', 'alertPickerlDone')} ${isoToGerman(next)}`);
           router.back();
         } catch (error) {
           showAlert(
@@ -276,7 +273,7 @@ export default function EditTrailerScreen() {
         setIsDeleting(true);
         try {
           await deleteTrailer(params.id);
-          showAlert(t('common', 'success'), `"${label}" ${t('trailers', 'alertDeleted')}`);
+          showToast(`"${label}" ${t('trailers', 'alertDeleted')}`);
           router.back();
         } catch (error) {
           showAlert(
@@ -296,13 +293,9 @@ export default function EditTrailerScreen() {
 
   return (
     <View style={styles.container}>
-      <Header title="TRANSLOG PRO" subtitle={t('trailers', 'editHeaderSubtitle')} code="CH" />
+      <Header title={t('trailers', 'editHeaderSubtitle')} back code="CH" />
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-        <FluidPressable onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backButtonText}>{`← ${t('common', 'back')}`}</Text>
-        </FluidPressable>
-
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>{t('trailers', 'editTitle')}</Text>
 
@@ -500,8 +493,6 @@ const createStyles = (theme: AppTheme) => {
       flex: 1,
     },
     contentInner: u.narrowColumn,
-    backButton: u.backButton,
-    backButtonText: u.backButtonText,
     card: u.card,
     cardSpaced: {
       marginTop: Spacing.md,

@@ -18,7 +18,7 @@ import { Layout, Radius, shadow, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert } from '@/lib/alert';
+import { showAlert, showToast } from '@/lib/alert';
 import { dateToIso, isoToGerman } from '@/lib/dateFormat';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -206,10 +206,7 @@ export default function DriverTankListeScreen() {
       }
       resetForm();
       await loadEntries();
-      showAlert(
-        t('common', 'success'),
-        t('tankliste', editingId ? 'editSuccess' : 'saveSuccess')
-      );
+      showToast(t('tankliste', editingId ? 'editSuccess' : 'saveSuccess'));
     } catch (error) {
       // Die Datenbank meldet Plausibilitätsfehler als feste Kennung
       // (20261119120000_tank_entry_plausibility.sql).

@@ -21,7 +21,7 @@ import { Layout, Radius, shadow, Spacing, Typography } from '@/constants/theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { dateToIso, isoToGerman } from '@/lib/dateFormat';
 import { currentMonth } from '@/lib/month';
 import { normalizeTime, validateTravelCostInput } from '@/lib/travelCosts';
@@ -166,7 +166,7 @@ export default function DriverTravelCostsScreen() {
       setForm({ ...emptyForm(tidied.licensePlate), entryDate: tidied.entryDate });
       if (tidied.entryDate.slice(0, 7) !== month) setMonth(tidied.entryDate.slice(0, 7));
       else await load();
-      showAlert(t('common', 'success'), t('travelCosts', wasEditing ? 'editSuccess' : 'saveSuccess'));
+      showToast(t('travelCosts', wasEditing ? 'editSuccess' : 'saveSuccess'));
     } catch (error) {
       showAlert(t('common', 'error'), errorText(error, t('travelCosts', 'saveError')));
     } finally {
