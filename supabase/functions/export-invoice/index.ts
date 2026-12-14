@@ -202,13 +202,16 @@ const LINE_PT = 12;
 /** Zeilen der Summen (Nettobetrag, Ust, Endbetrag) — 6 mm, mehr Luft
  *  zwischen den Beträgen als bei den Positionen. */
 const TOTAL_PT = 17;
+/** Zeile "Übertrag:" — höher als LINE_PT, sonst schneidet Excel die
+ *  Ü-Punkte der fetten Schrift oben ab. */
+const CARRY_ROW_PT = 15;
 /** Abstand zwischen zwei Positionen und vor den Summen. */
 const GAP_PT = 6;
 /** Platz zwischen oberem und unterem Rand (180 mm = 510 pt) mit etwas Luft,
  *  damit Excel nie von sich aus früher umbricht. */
 const PAGE_PT = 500;
 /** Zeile "Übertrag:" samt Abstand davor — muss unten auf jede volle Seite passen. */
-const CARRY_PT = GAP_PT + LINE_PT;
+const CARRY_PT = GAP_PT + CARRY_ROW_PT;
 
 /** Vorgabe für neue Rechnungen; im Formular änderbar. */
 const MWST_SATZ = 20;
@@ -1019,7 +1022,7 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   /** "Übertrag:" mit der Summe bisher — am Ende einer Seite und oben auf der nächsten. */
   function writeCarry(amount: number) {
     // Links unter "Datum", wie "Nettobetrag gesamt:".
-    const row = addRow(LINE_PT, { a: "Übertrag:" });
+    const row = addRow(CARRY_ROW_PT, { a: "Übertrag:" });
     row.getCell("a").font = { ...BASE_FONT, bold: true };
     money(row, amount);
     row.getCell("f").font = { ...BASE_FONT, bold: true };
@@ -1205,7 +1208,8 @@ Deno.serve(async (req) => {
         if (!invoiceId) throw new HttpError("invoiceId fehlt.", 400);
         const invoice = await loadInvoiceById(adminClient, invoiceId);
         const buffer = await buildWorkbook(invoice);
-        const fileName = `Rechnung_${(invoice.invoice.belegnummer ?? "").replace(/\//g, "-")}.xlsx`;
+        // "810/2026" → "RN 810_2026.xlsx" (wie in invoiceService.ts).
+        const fileName = `RN ${(invoice.invoice.belegnummer ?? "").replace(/\//g, "_")}.xlsx`;
 
         return new Response(buffer, {
           headers: {

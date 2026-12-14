@@ -516,13 +516,10 @@ export async function downloadInvoiceXlsx(invoice: Invoice): Promise<void> {
   // xlsx-Typ schlägt Windows die Datei von sich aus in Excel auf.
   const url = URL.createObjectURL(data.slice(0, data.size, XLSX_MIME));
 
-  // Die Einzelrechnung heißt weiter nach dem Auftrag; die Sammelrechnung hat
-  // keinen einzelnen Auftrag, sie heißt nach ihrer Belegnummer ("01/2026"
-  // wird zu "01-2026" — ein Schrägstrich ist im Dateinamen nicht erlaubt).
-  const fileName =
-    invoice.items.length === 1
-      ? `Rechnung_${invoice.items[0].orderNr}.xlsx`
-      : `Sammelrechnung_${invoice.header.belegnummer.replace(/\//g, '-')}.xlsx`;
+  // Einzel- wie Sammelrechnung heißen nach der Belegnummer, wie es die Firma
+  // ablegt: "810/2026" wird zu "RN 810_2026.xlsx", "05/2026" zu
+  // "RN 05_2026.xlsx" (ein Schrägstrich ist im Dateinamen nicht erlaubt).
+  const fileName = `RN ${invoice.header.belegnummer.replace(/\//g, '_')}.xlsx`;
 
   const link = document.createElement('a');
   link.href = url;
