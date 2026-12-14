@@ -556,11 +556,12 @@ async function loadCompletedOrders(
 /**
  * Zusatzzeile über "pauschal": "10 Stk. Europaletten getauscht", wenn der
  * Fahrer welche getauscht hat. Bei "keine getauscht" oder ohne
- * Tauschpaletten bleibt sie leer. Im Formular wie bisher änderbar.
+ * Tauschpaletten bleibt sie leer: "", nicht null, denn
+ * invoice_items.zusatztext ist not null. Im Formular wie bisher änderbar.
  */
-function palletLine(order: OrderRow): string | null {
+function palletLine(order: OrderRow): string {
   const count = order.pallet_exchange ? Number(order.pallets_exchanged) : 0;
-  return count > 0 ? `${count} Stk. Europaletten getauscht` : null;
+  return count > 0 ? `${count} Stk. Europaletten getauscht` : "";
 }
 
 function itemPrefill(order: OrderRow, preis: string | number | null) {
