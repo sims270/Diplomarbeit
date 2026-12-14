@@ -108,12 +108,17 @@ interface InvoiceRow {
   netto_betrag: string | number | null;
   ust_betrag: string | number | null;
   end_betrag: string | number | null;
+  /** Texte aus der Kundenvorlage (20261214120000_invoice_templates.sql). */
+  empfaenger_zusatz: string | null;
+  nummernzeilen: string | null;
+  pauschal_text: string | null;
+  diesel_text: string | null;
 }
 
 const INVOICE_COLUMNS =
   "id, belegnummer, rechnungsdatum, empfaenger_name, empfaenger_strasse, " +
   "empfaenger_ort, kundennummer, uid_nummer, ust_satz, zahlungsziel, " +
-  "netto_betrag, ust_betrag, end_betrag";
+  "netto_betrag, ust_betrag, end_betrag, empfaenger_zusatz, nummernzeilen, pauschal_text, diesel_text";
 
 /**
  * Eine Position = ein verrechneter Auftrag.
@@ -146,13 +151,16 @@ interface ItemRow {
   zusatztext: string | null;
   /** Dieselzuschlag in Prozent vom Preis; null = keiner. */
   diesel_prozent: string | number | null;
+  /** Von Hand eingetragen, für {lieferung} und {cmr} in den Nummernzeilen. */
+  lieferung: string | null;
+  cmr_nr: string | null;
   /** Nur zur Anzeige im Formular — welcher Auftrag hinter der Position steht. */
   order_nr?: string;
 }
 
 const ITEM_COLUMNS =
   "id, order_id, external_order_id, reihenfolge, position_datum, bezeichnung, transportnr, " +
-  "ladestelle, ladedatum, entladestelle, entladedatum, preis, zusatztext, diesel_prozent, " +
+  "ladestelle, ladedatum, entladestelle, entladedatum, preis, zusatztext, diesel_prozent, lieferung, cmr_nr, " +
   "orders(order_nr), " +
   "external_orders(order_nr)";
 
@@ -410,6 +418,8 @@ interface CustomerRow {
   strasse: string | null;
   plz: string | null;
   ort: string | null;
+  /** Zahlungsziel des Kunden in Tagen; null = Vorgabe (ZAHLUNGSZIEL). */
+  zahlungsziel_tage: number | null;
 }
 
 /**
@@ -447,7 +457,7 @@ async function loadCustomer(
   const name = companyName.trim();
   if (!name) return null;
 
-  const columns = "bmd_kto_nr, uid_nummer, strasse, plz, ort";
+  const columns = "bmd_kto_nr, uid_nummer, strasse, plz, ort, zahlungsziel_tage";
 
   // limit(1) statt maybeSingle(): Eine Firma mit mehreren Werken steht
   // mehrfach in site_companies, und maybeSingle() scheiterte dann an "mehr
@@ -456,6 +466,9 @@ async function loadCustomer(
     .from("site_companies")
     .select(columns)
     .eq("name", name)
+    // Steht die Firma doppelt (einmal mit BMD-Daten, einmal leer als
+    // Lade-/Entladestelle), gewinnt die Zeile mit Kundennummer.
+    .order("bmd_kto_nr", { ascending: true, nullsFirst: false })
     .limit(1);
 
   if (exact.error) {
@@ -472,6 +485,7 @@ async function loadCustomer(
     .from("site_companies")
     .select(columns)
     .ilike("name", pattern)
+    .order("bmd_kto_nr", { ascending: true, nullsFirst: false })
     .limit(1);
 
   if (loose.error) {
@@ -570,18 +584,135 @@ function palletLine(order: OrderRow): string {
   return count > 0 ? `${count} Stk. Europaletten getauscht` : "";
 }
 
-function itemPrefill(order: OrderRow, preis: string | number | null) {
+/**
+ * Rechnungsvorlage eines Kunden (public.invoice_templates): wie seine
+ * Rechnungen aussehen sollen. Ohne Vorlage gilt DEFAULT_TEMPLATE, die genau
+ * die bisherige Rechnung ergibt.
+ */
+interface InvoiceTemplate {
+  empfaenger_zusatz: string;
+  /** Zeilen unter der Bezeichnung, mit {transportnr}, {lieferung}, {cmr}. */
+  nummernzeilen: string;
+  pauschal_text: string;
+  /** Zeile über dem Dieselzuschlag, mit {prozent} und {kw}. */
+  diesel_text: string;
+  ladestelle_mit_firma: boolean;
+  entladestelle_mit_firma: boolean;
+}
+
+const DEFAULT_TEMPLATE: InvoiceTemplate = {
+  empfaenger_zusatz: "",
+  nummernzeilen: "{transportnr}",
+  pauschal_text: "pauschal",
+  diesel_text: "Dieselzuschlag {prozent} %",
+  ladestelle_mit_firma: false,
+  entladestelle_mit_firma: false,
+};
+
+/**
+ * Vergleichsschlüssel für Firmennamen: ohne Groß-/Kleinschreibung, Punkte,
+ * Leerzeichen. In site_companies steht derselbe Kunde teils doppelt
+ * ("Gülde GmbH & Co KG" / "Gülde GmbH & Co. KG") — beide sollen die
+ * Vorlage bekommen.
+ */
+function templateKey(name: string): string {
+  return name.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/**
+ * Die Vorlage zum Rechnungsempfänger. Wenige Zeilen — alle laden und hier
+ * vergleichen ist einfacher als ein Abgleich in SQL. Ist die Tabelle nicht
+ * lesbar, gilt die Vorgabe: Eine Rechnung ohne Kundentexte ist besser als
+ * gar keine.
+ */
+async function templateFor(adminClient: SupabaseClient, companyName: string): Promise<InvoiceTemplate> {
+  const key = templateKey(companyName);
+  if (!key) return DEFAULT_TEMPLATE;
+
+  const { data, error } = await adminClient
+    .from("invoice_templates")
+    .select(
+      "company_name, empfaenger_zusatz, nummernzeilen, pauschal_text, diesel_text, " +
+        "ladestelle_mit_firma, entladestelle_mit_firma",
+    );
+  if (error) {
+    console.warn("[export-invoice] Rechnungsvorlagen nicht lesbar:", error.message);
+    return DEFAULT_TEMPLATE;
+  }
+
+  const found = ((data ?? []) as unknown as (InvoiceTemplate & { company_name: string })[])
+    .find((row) => templateKey(row.company_name) === key);
+  return found ? { ...DEFAULT_TEMPLATE, ...found } : DEFAULT_TEMPLATE;
+}
+
+/** Wer die Rechnung bekommt: der Auftraggeber, sonst die Ladestelle. */
+function billToOf(order: OrderRow): string {
+  return (order.client_company ?? "").trim() || order.loading_company;
+}
+
+/**
+ * Lade- bzw. Entladestelle auf der Rechnung: "lt. Weisung in A-8704 Leoben"
+ * oder, wenn die Vorlage es so will, mit Firma: "Gülde GmbH & Co KG,
+ * D-59174 Kamen". Weitere Stellen mit ihrer eigenen Firma (sonst der der
+ * ersten), getrennt durch " / ".
+ */
+function stelleText(
+  company: string,
+  firstAddress: string,
+  extraStops: unknown,
+  withCompany: boolean,
+): string {
+  if (!withCompany) return weisungText(firstAddress, extraStops);
+
+  const extras = Array.isArray(extraStops) ? extraStops : [];
+  const stops = [
+    { company, address: firstAddress },
+    ...extras.map((stop) => {
+      const s = (stop ?? {}) as { company?: unknown; address?: unknown };
+      return {
+        company: (typeof s.company === "string" && s.company.trim()) || company,
+        address: typeof s.address === "string" ? s.address : "",
+      };
+    }),
+  ];
+  const parts = stops
+    .map((stop) => [stop.company.trim(), splitAddress(stop.address).town].filter(Boolean).join(", "))
+    .filter(Boolean);
+  return [...new Set(parts)].join(" / ");
+}
+
+function itemPrefill(
+  order: OrderRow,
+  preis: string | number | null,
+  template: InvoiceTemplate,
+) {
   return {
     zusatztext: palletLine(order),
     position_datum: order.loading_date,
     bezeichnung: buildDescription(order.cargo_description, order.loading_meters),
     transportnr: order.order_nr,
-    ladestelle: weisungText(order.loading_address, order.extra_loading_stops),
+    ladestelle: stelleText(
+      order.loading_company,
+      order.loading_address,
+      order.extra_loading_stops,
+      template.ladestelle_mit_firma,
+    ),
     ladedatum: order.loading_date,
-    entladestelle: weisungText(order.unloading_address, order.extra_unloading_stops),
+    entladestelle: stelleText(
+      order.unloading_company,
+      order.unloading_address,
+      order.extra_unloading_stops,
+      template.entladestelle_mit_firma,
+    ),
     entladedatum: order.unloading_date,
     preis,
   };
+}
+
+/** "14 Tage netto ohne Abzug" aus site_companies.zahlungsziel_tage, sonst die Vorgabe. */
+function zahlungszielText(customer: CustomerRow | null): string {
+  const tage = Number(customer?.zahlungsziel_tage);
+  return Number.isInteger(tage) && tage > 0 ? `${tage} Tage netto ohne Abzug` : ZAHLUNGSZIEL;
 }
 
 /**
@@ -606,6 +737,14 @@ async function prefillInvoice(adminClient: SupabaseClient, invoiceId: string): P
     (await fetchOrders(adminClient, orderIds)).map((order) => [order.id, order]),
   );
 
+  // Die Vorlage hängt am Empfänger: bei einer neuen Rechnung der
+  // Auftraggeber der ersten Position, sonst der eingetragene Empfänger.
+  const firstOrder = items[0] ? orders.get(items[0].order_id) : undefined;
+  const template = await templateFor(
+    adminClient,
+    invoice.empfaenger_name ?? (firstOrder ? billToOf(firstOrder) : ""),
+  );
+
   const emptyItemIds = emptyItems.map((item) => item.order_id);
   const [ownPrices, externalPrices] = await Promise.all([
     adminClient.from("order_prices").select("order_id, preis").in("order_id", emptyItemIds),
@@ -625,19 +764,18 @@ async function prefillInvoice(adminClient: SupabaseClient, invoiceId: string): P
     if (!order) continue;
     const { error: itemError } = await adminClient
       .from("invoice_items")
-      .update(itemPrefill(order, prices.get(item.order_id) ?? null))
+      .update(itemPrefill(order, prices.get(item.order_id) ?? null, template))
       .eq("id", item.id);
     if (itemError) throw dbFailure(itemError);
   }
 
-  const firstOrder = items[0] ? orders.get(items[0].order_id) : undefined;
   if (needsHeader && firstOrder) {
     // Die Rechnung bekommt der Auftraggeber — ist keiner eingetragen, wie
     // bisher die Ladestelle. Seine Anschrift kommt aus dem Auftrag (aus der
     // Firmenliste gewählt) oder, wenn er nur getippt wurde, über den Namen
     // aus site_companies.
     const client = (firstOrder.client_company ?? "").trim();
-    const billTo = client || firstOrder.loading_company;
+    const billTo = billToOf(firstOrder);
     const customer = await loadCustomer(adminClient, billTo);
     const recipient = splitAddress(
       client
@@ -655,7 +793,11 @@ async function prefillInvoice(adminClient: SupabaseClient, invoiceId: string): P
         kundennummer: buildKundennummer(customer?.bmd_kto_nr),
         uid_nummer: customer?.uid_nummer ?? "",
         ust_satz: invoice.ust_satz ?? MWST_SATZ,
-        zahlungsziel: invoice.zahlungsziel ?? ZAHLUNGSZIEL,
+        zahlungsziel: invoice.zahlungsziel ?? zahlungszielText(customer),
+        empfaenger_zusatz: template.empfaenger_zusatz,
+        nummernzeilen: template.nummernzeilen,
+        pauschal_text: template.pauschal_text,
+        diesel_text: template.diesel_text,
       })
       .eq("id", invoiceId);
     if (headerError) throw dbFailure(headerError);
@@ -772,8 +914,9 @@ async function handleAddItems(
   invoiceId: string,
   orderIds: string[],
 ) {
-  const { items } = await loadInvoiceById(adminClient, invoiceId);
+  const { invoice, items } = await loadInvoiceById(adminClient, invoiceId);
   const orders = await loadCompletedOrders(adminClient, orderIds);
+  const template = await templateFor(adminClient, invoice.empfaenger_name ?? "");
 
   const start = items.reduce((max, item) => Math.max(max, item.reihenfolge), 0);
   const { error } = await adminClient.from("invoice_items").insert(
@@ -783,7 +926,7 @@ async function handleAddItems(
       order_id: order.external ? null : order.id,
       external_order_id: order.external ? order.id : null,
       reihenfolge: start + index + 1,
-      ...itemPrefill(order),
+      ...itemPrefill(order, null, template),
     })),
   );
 
@@ -840,9 +983,56 @@ function positionTotal(item: ItemRow): number | null {
   return roundCents(preis + (dieselAmount(item) ?? 0));
 }
 
-/** "7 %" bzw. "7,5 %" — so steht der Satz in der Zeile "Dieselzuschlag". */
-function formatPercent(value: number): string {
-  return `${String(value).replace(".", ",")} %`;
+/** Kalenderwoche nach ISO 8601 ("47") zu 'YYYY-MM-DD'; leer ohne Datum. */
+function isoWeek(isoDate: string | null): string {
+  if (!isoDate) return "";
+  const [y, m, d] = isoDate.split("-").map(Number);
+  if (!y || !m || !d) return "";
+  const date = new Date(Date.UTC(y, m - 1, d));
+  // Auf den Donnerstag derselben Woche: Dessen Jahr ist das der Woche.
+  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
+  const yearStart = Date.UTC(date.getUTCFullYear(), 0, 1);
+  return String(Math.ceil(((date.getTime() - yearStart) / 86400000 + 1) / 7));
+}
+
+/** Zeile über dem Dieselzuschlag: "Dieselzuschlag 7 %", "11 % Dieselzuschlag", "Dieselzuschlag KW 47". */
+function dieselLabel(template: string | null, prozent: number, item: ItemRow): string {
+  return ((template ?? "").trim() || DEFAULT_TEMPLATE.diesel_text)
+    .replaceAll("{prozent}", String(prozent).replace(".", ","))
+    .replaceAll("{kw}", isoWeek(item.ladedatum ?? item.position_datum));
+}
+
+/**
+ * Eine Bezeichnung, die im Auftrag schon vor der Nummer steht ("Tour Nr.
+ * 0079586"). Steht in der Vorlage eine eigene davor, fällt sie weg — sonst
+ * stünde "Tour Nr. Tour Nr. 0079586" auf der Rechnung.
+ */
+const NUMBER_LABEL = /^(tour\s*(nr\.?|nummer)|transport[\s-]*(nr\.?|nummer|order)|auftrags?[\s-]*(nr\.?|nummer))\s*:?\s*/i;
+
+/**
+ * Die fetten Zeilen unter der Bezeichnung, aus den Nummernzeilen der
+ * Rechnung. Eine Zeile, deren Platzhalter alle leer sind ("CMR: {cmr}"
+ * ohne CMR-Nr.), fällt weg; feste Zeilen bleiben.
+ */
+function nummernLines(template: string | null, item: ItemRow): string[] {
+  const transportnr = (item.transportnr ?? "").trim();
+  const values: Record<string, string> = {
+    lieferung: (item.lieferung ?? "").trim(),
+    cmr: (item.cmr_nr ?? "").trim(),
+  };
+
+  return (template ?? DEFAULT_TEMPLATE.nummernzeilen)
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim();
+      values.transportnr = trimmed.startsWith("{transportnr}")
+        ? transportnr
+        : transportnr.replace(NUMBER_LABEL, "");
+      const used = [...trimmed.matchAll(/\{(transportnr|lieferung|cmr)\}/g)].map((m) => m[1]);
+      if (used.length > 0 && used.every((key) => !values[key])) return "";
+      return trimmed.replace(/\{(transportnr|lieferung|cmr)\}/g, (_, key: string) => values[key]).trim();
+    })
+    .filter(Boolean);
 }
 
 /**
@@ -1052,7 +1242,9 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
       ["Kundennummer:", invoice.kundennummer ?? ""],
       ["Ihre UID-Nr.:", invoice.uid_nummer ?? ""],
     ];
-    const left = [street, town, country, "", ""];
+    // "Abteilung Kreditoren" o. Ä. direkt unter dem Namen, wie bei voestalpine Rail.
+    const zusatzZeile = (invoice.empfaenger_zusatz ?? "").trim();
+    const left = [...(zusatzZeile ? [zusatzZeile] : []), street, town, country, "", ""].slice(0, 5);
     right.forEach(([label, value], i) => {
       const row = addRow(HEAD_PT.line, { a: left[i], d: label, f: value });
       row.getCell("a").font = { ...BASE_FONT, size: 12 };
@@ -1112,12 +1304,13 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
       row.getCell("b").font = { ...BASE_FONT, bold: true };
     });
 
-    // Nur die Nummer selbst, ohne "Transportnr." davor: Sie bringt ihre
-    // Bezeichnung meist schon mit ("Tour Nr. 0079586", "Tournummer TM000405").
-    const transportnr = item.transportnr?.trim() ?? "";
-    push({ b: transportnr }, (row) => {
-      row.getCell("b").font = { ...BASE_FONT, bold: true };
-    });
+    // Nummernzeilen nach der Vorlage des Kunden; ohne Vorlage nur die
+    // Transportnummer, so wie sie im Auftrag steht.
+    for (const line of nummernLines(invoice.nummernzeilen, item)) {
+      push({ b: line }, (row) => {
+        row.getCell("b").font = { ...BASE_FONT, bold: true };
+      });
+    }
 
     const ladeDatum = toGermanDate(item.ladedatum);
     const entladeDatum = toGermanDate(item.entladedatum);
@@ -1131,12 +1324,16 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
     const zusatz = (item.zusatztext ?? "").trim();
     if (zusatz) push({ b: zusatz });
 
-    push({ b: "pauschal" }, (row) => money(row, toNumber(item.preis)));
+    const pauschal = (invoice.pauschal_text ?? "").trim() || DEFAULT_TEMPLATE.pauschal_text;
+    push({ b: pauschal }, (row) => money(row, toNumber(item.preis)));
 
+    // Wie auf den Rechnungen der Firma zwei Zeilen: der Zuschlag als Text,
+    // darunter "pauschal" mit dem Betrag.
     const diesel = dieselAmount(item);
     const prozent = toNumber(item.diesel_prozent);
     if (diesel !== null && prozent !== null) {
-      push({ b: `Dieselzuschlag ${formatPercent(prozent)}` }, (row) => money(row, diesel));
+      push({ b: dieselLabel(invoice.diesel_text, prozent, item) });
+      push({ b: "pauschal" }, (row) => money(row, diesel));
     }
 
     lines.push({ height: GAP_PT, write: () => addRow(GAP_PT) });

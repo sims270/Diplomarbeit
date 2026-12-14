@@ -32,6 +32,7 @@ export default function ChefLayout() {
         <Stack.Screen name="bosses" />
         <Stack.Screen name="reminders" />
         <Stack.Screen name="invoices" />
+        <Stack.Screen name="invoice-templates" />
         <Stack.Screen name="drafts" />
         <Stack.Screen name="travel-costs" />
         <Stack.Screen name="week" />

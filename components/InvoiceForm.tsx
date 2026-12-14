@@ -456,6 +456,15 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
             value={header.empfaengerName}
             onChangeText={setHeader('empfaengerName')}
           />
+          {/* Steht unter dem Namen, z. B. "Abteilung Kreditoren". */}
+          <TextInput
+            placeholderTextColor={c.placeholder}
+            keyboardAppearance={scheme}
+            style={styles.input}
+            placeholder={t('chefInvoice', 'empfaengerZusatzLabel')}
+            value={header.empfaengerZusatz}
+            onChangeText={setHeader('empfaengerZusatz')}
+          />
           <TextInput
             placeholderTextColor={c.placeholder}
             keyboardAppearance={scheme}
@@ -532,6 +541,29 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
             value={item.transportnr}
             onChangeText={setItem(index, 'transportnr')}
           />
+          {/* Von Hand: steht über {lieferung} bzw. {cmr} in den Nummernzeilen. */}
+          <View style={styles.timeRow}>
+            <View style={styles.timeInput}>
+              <TextInput
+                placeholderTextColor={c.placeholder}
+                keyboardAppearance={scheme}
+                style={styles.input}
+                placeholder={t('chefInvoice', 'lieferungLabel')}
+                value={item.lieferung}
+                onChangeText={setItem(index, 'lieferung')}
+              />
+            </View>
+            <View style={styles.timeInput}>
+              <TextInput
+                placeholderTextColor={c.placeholder}
+                keyboardAppearance={scheme}
+                style={styles.input}
+                placeholder={t('chefInvoice', 'cmrNrLabel')}
+                value={item.cmrNr}
+                onChangeText={setItem(index, 'cmrNr')}
+              />
+            </View>
+          </View>
           <TextInput
             placeholderTextColor={c.placeholder}
             keyboardAppearance={scheme}
@@ -607,6 +639,35 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
           <Text style={styles.addButtonText}>{t('chefInvoice', 'addItemsButton')}</Text>
         )}
       </FluidPressable>
+
+      {/* Texte aus der Rechnungsvorlage des Kunden, für diese Rechnung änderbar. */}
+      <Text style={styles.sectionTitle}>{t('chefInvoice', 'textsSection')}</Text>
+      <Text style={styles.textsHint}>{t('chefInvoice', 'textsHint')}</Text>
+      <TextInput
+        placeholderTextColor={c.placeholder}
+        keyboardAppearance={scheme}
+        style={[styles.input, styles.multiline]}
+        placeholder={t('chefInvoice', 'nummernzeilenLabel')}
+        value={header.nummernzeilen}
+        onChangeText={setHeader('nummernzeilen')}
+        multiline
+      />
+      <TextInput
+        placeholderTextColor={c.placeholder}
+        keyboardAppearance={scheme}
+        style={styles.input}
+        placeholder={t('chefInvoice', 'pauschalTextLabel')}
+        value={header.pauschalText}
+        onChangeText={setHeader('pauschalText')}
+      />
+      <TextInput
+        placeholderTextColor={c.placeholder}
+        keyboardAppearance={scheme}
+        style={styles.input}
+        placeholder={t('chefInvoice', 'dieselTextLabel')}
+        value={header.dieselText}
+        onChangeText={setHeader('dieselText')}
+      />
 
       <Text style={styles.sectionTitle}>{t('chefInvoice', 'amountSection')}</Text>
       <TextInput
@@ -750,6 +811,22 @@ const createStyles = (theme: AppTheme) => {
       color: c.text,
     },
     input: u.input,
+    multiline: {
+      minHeight: 72,
+      textAlignVertical: 'top',
+    },
+    textsHint: {
+      ...u.hint,
+      marginTop: 0,
+      marginBottom: Spacing.xs,
+    },
+    timeRow: {
+      flexDirection: 'row',
+      gap: Spacing.xs,
+    },
+    timeInput: {
+      flex: 1,
+    },
     // "Dieselzuschlag: 101,50 €" unter dem Prozentfeld.
     dieselHint: {
       ...u.hint,

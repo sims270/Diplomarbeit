@@ -215,6 +215,11 @@ export default function InvoicesScreen() {
           />
         }
       >
+        {/* Wie die Rechnungen der Hauptkunden aussehen (Nummernzeilen usw.). */}
+        <FluidPressable style={styles.templatesLink} onPress={() => router.push('/chef/invoice-templates')}>
+          <Text style={styles.templatesLinkText}>{t('invoiceTemplates', 'link')}</Text>
+        </FluidPressable>
+
         <View style={styles.tabs}>
           <FluidPressable
             style={[styles.tab, tab === 'open' && styles.tabActive]}
@@ -337,6 +342,16 @@ const createStyles = (theme: AppTheme) => {
   return StyleSheet.create({
     container: u.screen,
     content: u.column,
+    templatesLink: {
+      alignSelf: 'flex-end',
+      paddingVertical: Spacing.xs,
+      marginBottom: Spacing.xs,
+    },
+    templatesLinkText: {
+      ...Typography.subhead,
+      fontWeight: '600',
+      color: c.tint,
+    },
     tabs: {
       ...u.segmented,
       marginBottom: Spacing.md,

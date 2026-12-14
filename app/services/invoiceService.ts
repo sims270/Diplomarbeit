@@ -39,6 +39,18 @@ export interface InvoiceHeader {
   nettoBetrag: string | null;
   ustBetrag: string | null;
   endBetrag: string | null;
+  /**
+   * Texte aus der Rechnungsvorlage des Kunden (20261214120000), beim Anlegen
+   * kopiert und je Rechnung änderbar. Zeile unter dem Empfängernamen, z. B.
+   * "Abteilung Kreditoren"; leer = keine.
+   */
+  empfaengerZusatz: string;
+  /** Fette Zeilen unter der Bezeichnung, mit {transportnr}, {lieferung}, {cmr}. */
+  nummernzeilen: string;
+  /** Text vor dem Preis, z. B. "pauschal inkl. Dieselzuschlag". */
+  pauschalText: string;
+  /** Zeile über dem Dieselzuschlag, mit {prozent} und {kw}. */
+  dieselText: string;
 }
 
 /** Eine Position = eine verrechnete Ladung (ein Auftrag). */
@@ -63,6 +75,10 @@ export interface InvoiceItem {
   zusatztext: string;
   /** Dieselzuschlag in Prozent vom Preis, z. B. "7"; leer = keiner. */
   dieselProzent: string;
+  /** Von Hand eingetragen, steht über {lieferung} in den Nummernzeilen. */
+  lieferung: string;
+  /** Von Hand eingetragen, steht über {cmr} in den Nummernzeilen. */
+  cmrNr: string;
 }
 
 export interface Invoice {
@@ -128,6 +144,10 @@ function toInvoice(response: InvoiceResponse): Invoice | null {
       nettoBetrag: manualAmount(row.netto_betrag),
       ustBetrag: manualAmount(row.ust_betrag),
       endBetrag: manualAmount(row.end_betrag),
+      empfaengerZusatz: text(row.empfaenger_zusatz),
+      nummernzeilen: text(row.nummernzeilen),
+      pauschalText: text(row.pauschal_text),
+      dieselText: text(row.diesel_text),
     },
     items: (response.items ?? []).map((item) => ({
       id: text(item.id),
@@ -144,6 +164,8 @@ function toInvoice(response: InvoiceResponse): Invoice | null {
       preis: text(item.preis),
       zusatztext: text(item.zusatztext),
       dieselProzent: text(item.diesel_prozent).replace('.', ','),
+      lieferung: text(item.lieferung),
+      cmrNr: text(item.cmr_nr),
     })),
   };
 }
@@ -456,6 +478,11 @@ export async function saveInvoice(invoice: Invoice): Promise<void> {
       netto_betrag: header.nettoBetrag === null ? null : parseAmount(header.nettoBetrag),
       ust_betrag: header.ustBetrag === null ? null : parseAmount(header.ustBetrag),
       end_betrag: header.endBetrag === null ? null : parseAmount(header.endBetrag),
+      empfaenger_zusatz: header.empfaengerZusatz.trim(),
+      // Zeilenumbrüche bleiben: jede Zeile wird eine eigene auf der Rechnung.
+      nummernzeilen: header.nummernzeilen.trim(),
+      pauschal_text: header.pauschalText.trim(),
+      diesel_text: header.dieselText.trim(),
     },
     p_items: items.map((item) => ({
       id: item.id,
@@ -469,6 +496,8 @@ export async function saveInvoice(invoice: Invoice): Promise<void> {
       preis: parseAmount(item.preis),
       zusatztext: item.zusatztext.trim(),
       diesel_prozent: item.dieselProzent.trim() ? parseAmount(item.dieselProzent) : null,
+      lieferung: item.lieferung.trim(),
+      cmr_nr: item.cmrNr.trim(),
     })),
   });
 
