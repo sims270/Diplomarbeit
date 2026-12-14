@@ -307,8 +307,9 @@ const PAGE_SETUP = {
 const HEAD_PT = { title: 16, gap: 13.6, line: 15, tableHead: 15.6, afterTableHead: 4.5 };
 /** Zeilen der Positionen und Summen — 4,2 mm wie auf der Musterrechnung. */
 const LINE_PT = 12;
-/** Zeilen der Summen (Nettobetrag, Ust, Endbetrag) — 6 mm, mehr Luft
- *  zwischen den Beträgen als bei den Positionen. */
+/** Nettobetrag und Rechnungsendbetrag — 6 mm hoch, damit über ihnen Luft
+ *  ist (Excel stellt Text unten in die Zeile). Die Ust-Zeile bleibt LINE_PT
+ *  und steht eng unter dem Nettobetrag, wie auf den Rechnungen der Firma. */
 const TOTAL_PT = 17;
 /** Zeile "Übertrag:" — höher als LINE_PT, sonst schneidet Excel die
  *  Ü-Punkte der fetten Schrift oben ab. */
@@ -1472,7 +1473,7 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   const totals = computeTotals({ invoice, items });
   const ustSatz = toNumber(invoice.ust_satz);
   const reverseCharge = ustSatz === 0;
-  const totalsHeight = TOTAL_PT * 3 + LINE_PT * (reverseCharge ? 2 : 1) + GAP_PT;
+  const totalsHeight = TOTAL_PT * 2 + LINE_PT * (reverseCharge ? 3 : 2) + GAP_PT;
 
   if (used + totalsHeight > PAGE_PT) newPage(carried);
 
@@ -1482,7 +1483,7 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
 
   // "0 % Ust von EUR      4.704,11" — der Satz ist im Formular änderbar,
   // numeric kommt als "20.00" an.
-  const ust = addRow(TOTAL_PT, {
+  const ust = addRow(LINE_PT, {
     a: ustSatz === null ? "Ust von EUR" : `${String(ustSatz).replace(".", ",")} % Ust von EUR`,
     c: totals.netto,
   });
