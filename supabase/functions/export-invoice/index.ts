@@ -199,6 +199,9 @@ const PAGE_SETUP = {
 const HEAD_PT = { title: 16, gap: 13.6, line: 15, tableHead: 15.6, afterTableHead: 4.5 };
 /** Zeilen der Positionen und Summen — 4,2 mm wie auf der Musterrechnung. */
 const LINE_PT = 12;
+/** Zeilen der Summen (Nettobetrag, Ust, Endbetrag) — 6 mm, mehr Luft
+ *  zwischen den Beträgen als bei den Positionen. */
+const TOTAL_PT = 17;
 /** Abstand zwischen zwei Positionen und vor den Summen. */
 const GAP_PT = 6;
 /** Platz zwischen oberem und unterem Rand (180 mm = 510 pt) mit etwas Luft,
@@ -364,7 +367,7 @@ function arialWidthPt(text: string, size = 10): number {
 }
 
 /**
- * Platz für Lade-/Entladestelle: Spalten C und D (78,7 mm = 223 pt), etwas
+ * Platz für Lade-/Entladestelle: ab Spalte C rund 78 mm (223 pt), etwas
  * Luft vor dem "€". Längeres liefe sonst in die Preisspalte.
  */
 const PLACE_MAX_PT = 215;
@@ -917,9 +920,11 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   //   A 19–47: Datum, Beschriftungen unten
   //   B 47–70: Bezeichnung, "Ladestelle:", "pauschal"
   //   C 70–127: Ort und Datum der Lade-/Entladestelle
-  //   D 127–152: rechter Kopfblock ("Belegnummer:"), "Übertrag:"
-  //   E 152–158: "€"
+  //   D 127–133: rechter Kopfblock ("Belegnummer:"), läuft nach E hinein
+  //   E 133–158: "€", rechtsbündig
   //   F 158–183: Betrag, rechtsbündig
+  // E und F zusammen 5 cm: So lang sind die Striche unter den Beträgen
+  // (underline). Der Kopfblock-Text in D steht über die leere Zelle E.
   // Excel misst Spaltenbreiten in Zeichen der Standardschrift; umgerechnet
   // mit 7 px je Zeichen plus 5 px Rand bei 96 dpi. Excel druckt Spalten aber
   // nicht ganz so breit, wie es sie anzeigt; die Werte unten sind deshalb an
@@ -929,8 +934,8 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
     { key: "a", width: mmToWidth(27.1) },
     { key: "b", width: mmToWidth(23.0) },
     { key: "c", width: mmToWidth(53.8) },
-    { key: "d", width: mmToWidth(24.9) },
-    { key: "e", width: mmToWidth(6.05) },
+    { key: "d", width: mmToWidth(4.75) },
+    { key: "e", width: mmToWidth(26.2) },
     { key: "f", width: mmToWidth(26.2) },
   ];
 
@@ -961,8 +966,9 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
     cell.alignment = { horizontal: "right" };
   }
 
+  /** Strich unter "€" und Betrag, 5 cm (Spalten E und F). */
   function underline(row: ReturnType<typeof addRow>, style: "thin" | "double") {
-    for (const key of ["d", "e", "f"]) row.getCell(key).border = { bottom: { style } };
+    for (const key of ["e", "f"]) row.getCell(key).border = { bottom: { style } };
   }
 
   const name = invoice.empfaenger_name ?? "";
@@ -1118,17 +1124,17 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   const totals = computeTotals({ invoice, items });
   const ustSatz = toNumber(invoice.ust_satz);
   const reverseCharge = ustSatz === 0;
-  const totalsHeight = LINE_PT * (reverseCharge ? 5 : 4) + GAP_PT;
+  const totalsHeight = TOTAL_PT * 3 + LINE_PT * (reverseCharge ? 2 : 1) + GAP_PT;
 
   if (used + totalsHeight > PAGE_PT) newPage(carried);
 
-  const netto = addRow(LINE_PT, { a: "Nettobetrag gesamt:" });
+  const netto = addRow(TOTAL_PT, { a: "Nettobetrag gesamt:" });
   netto.font = { ...BASE_FONT, bold: true };
   money(netto, totals.netto);
 
   // "0 % Ust von EUR      4.704,11" — der Satz ist im Formular änderbar,
   // numeric kommt als "20.00" an.
-  const ust = addRow(LINE_PT, {
+  const ust = addRow(TOTAL_PT, {
     a: ustSatz === null ? "Ust von EUR" : `${String(ustSatz).replace(".", ",")} % Ust von EUR`,
     c: totals.netto,
   });
@@ -1138,7 +1144,7 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   money(ust, totals.ust);
   underline(ust, "thin");
 
-  const end = addRow(LINE_PT, { a: "Rechnungsendbetrag:" });
+  const end = addRow(TOTAL_PT, { a: "Rechnungsendbetrag:" });
   end.font = { ...BASE_FONT, bold: true };
   money(end, totals.end);
   underline(end, "double");

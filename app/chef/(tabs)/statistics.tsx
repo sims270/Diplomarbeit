@@ -322,7 +322,8 @@ export default function ChefStatisticsScreen() {
                 </View>
                 <Text style={styles.plateMeta}>
                   {[
-                    `${number(entry.km)} ${t('statistics', 'plateKm')}`,
+                    `${t('statistics', 'plateFreightKm')} ${number(entry.freightKm)}`,
+                    `${t('statistics', 'plateEmptyKm')} ${number(entry.emptyKm)}`,
                     entry.revenuePerKm === null ? null : `${euroCents(entry.revenuePerKm)}/km`,
                     `${t('statistics', 'plateFuel')} ${euro(entry.fuel)}`,
                     `${t('statistics', 'plateNet')} ${euro(entry.revenue - entry.fuel)}`,

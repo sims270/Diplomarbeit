@@ -3,7 +3,7 @@ import { escapeHtml, fieldRow, formatTimeWindow, lines } from '@/lib/pdfLayout';
 
 /**
  * Weitere Lade- bzw. Entladestelle eines Auftrags, zusätzlich zur ersten:
- * Firma, Adresse und Termin. Gespeichert als JSON-Liste in
+ * Firma, Adresse, Termin, Ladegut und Referenz. Gespeichert als JSON-Liste in
  * extra_loading_stops bzw. extra_unloading_stops (orders und
  * external_orders, siehe supabase/migrations/20261201110000_extra_stops.sql).
  *
@@ -21,6 +21,10 @@ export interface ExtraStop {
   dateUntil: string;
   timeFrom: string;
   timeUntil: string;
+  /** Ladegut dieser Stelle; leer = keins angegeben. */
+  cargo: string;
+  /** Referenz dieser Stelle (z. B. Lade- oder Entladenummer); leer = keine. */
+  reference: string;
 }
 
 export const emptyStop = (): ExtraStop => ({
@@ -30,6 +34,8 @@ export const emptyStop = (): ExtraStop => ({
   dateUntil: '',
   timeFrom: '',
   timeUntil: '',
+  cargo: '',
+  reference: '',
 });
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -46,6 +52,8 @@ export function parseStops(value: unknown): ExtraStop[] {
       dateUntil: text(item.dateUntil),
       timeFrom: text(item.timeFrom),
       timeUntil: text(item.timeUntil),
+      cargo: text(item.cargo),
+      reference: text(item.reference),
     }));
 }
 
@@ -59,10 +67,19 @@ export function cleanStops(stops: ExtraStop[]): ExtraStop[] {
       dateUntil: (stop.dateUntil ?? '').trim(),
       timeFrom: stop.timeFrom.trim(),
       timeUntil: stop.timeUntil.trim(),
+      cargo: (stop.cargo ?? '').trim(),
+      reference: (stop.reference ?? '').trim(),
     }))
     .filter(
       (stop) =>
-        stop.company || stop.address || stop.date || stop.dateUntil || stop.timeFrom || stop.timeUntil
+        stop.company ||
+        stop.address ||
+        stop.date ||
+        stop.dateUntil ||
+        stop.timeFrom ||
+        stop.timeUntil ||
+        stop.cargo ||
+        stop.reference
     );
 }
 
@@ -98,9 +115,12 @@ export function extraStopsPdfRows(
         .filter(Boolean)
         .map(lines)
         .join('<br/>');
+      // Referenz und Ladegut nur, wenn eingetragen — ältere Stellen haben keine.
       return (
         fieldRow(`${n}. ${word}termin:`, escapeHtml(formatStopTermin(stop)), { gap: 1, bold: true }) +
-        fieldRow(`${n}. ${word}stelle:`, place, { gap: 1 })
+        fieldRow(`${n}. ${word}stelle:`, place, { gap: 1 }) +
+        (stop.reference ? fieldRow(`${n}. Referenz:`, lines(stop.reference), { gap: 1 }) : '') +
+        (stop.cargo ? fieldRow(`${n}. Ladegut:`, lines(stop.cargo), { gap: 1 }) : '')
       );
     })
     .join('\n');

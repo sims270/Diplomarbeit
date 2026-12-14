@@ -428,6 +428,8 @@ export default function DriverOrderDetailScreen() {
                   )}
                   {renderAddressRow(t('driverOrderDetail', 'addressLabel'), companyOf(stop, order.loadingCompany), stop.address)}
                   {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
+                  {stop.reference ? renderRow(t('driverOrderDetail', 'referenceNumberLabel'), stop.reference) : null}
+                  {stop.cargo ? renderRow(t('driverOrderDetail', 'cargoDescriptionLabel'), stop.cargo) : null}
                 </View>
               ))}
             </View>
@@ -452,6 +454,8 @@ export default function DriverOrderDetailScreen() {
                   )}
                   {renderAddressRow(t('driverOrderDetail', 'addressLabel'), companyOf(stop, order.unloadingCompany), stop.address)}
                   {renderRow(t('driverOrderDetail', 'dateLabel'), formatStopTermin(stop) || EMPTY)}
+                  {stop.reference ? renderRow(t('driverOrderDetail', 'referenceNumberLabel'), stop.reference) : null}
+                  {stop.cargo ? renderRow(t('driverOrderDetail', 'cargoDescriptionLabel'), stop.cargo) : null}
                 </View>
               ))}
             </View>

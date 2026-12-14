@@ -8,6 +8,9 @@
 //     Frachtrate + Terminzuschlag — wie export-external-profit.
 //   * Kunde: Auftraggeber, sonst Ladestelle (billingCompanyOf).
 //   * Datum: Ladedatum, sonst Entladedatum, sonst Tag des Abschlusses.
+//   * "Pro LKW": nur LKW aus dem Fuhrpark (license_plates), wie die
+//     Kennzeichen-Auswahl in "Listen". Vertippte Kennzeichen aus Tankliste
+//     oder Auftrag tauchen so nicht als eigener LKW auf.
 // Gerechnet wird in der App: Es sind wenige tausend Zeilen, und so braucht
 // es keine Migration.
 import { billingCompanyOf } from '@/app/services/invoiceService';
@@ -44,9 +47,18 @@ export interface StatFuel {
   cost: number | null;
 }
 
+export interface StatVehicle {
+  /** Vergleichsschlüssel (plateKey). */
+  plate: string;
+  label: string;
+  /** Ausgeflottet — erscheint nur, wenn er im Zeitraum Daten hat. */
+  retired: boolean;
+}
+
 export interface StatisticsData {
   orders: StatOrder[];
   fuel: StatFuel[];
+  fleet: StatVehicle[];
 }
 
 // numeric kommt aus PostgREST als String.
@@ -114,7 +126,7 @@ type FuelRow = {
 
 /** Alles Erledigte und alle Tankungen; gefiltert wird in der Ansicht. */
 export async function getStatisticsData(): Promise<StatisticsData> {
-  const [own, external, invoiceItems, orderPrices, fuel] = await Promise.all([
+  const [own, external, invoiceItems, orderPrices, fuel, vehicles] = await Promise.all([
     fetchAll<OwnRow>((from, to) =>
       supabase
         .from('orders')
@@ -152,6 +164,9 @@ export async function getStatisticsData(): Promise<StatisticsData> {
         .select('entry_date, license_plate, price_total, price_adblue, liters_adblue')
         .order('id')
         .range(from, to),
+    ),
+    fetchAll<{ name: string; retired_at: string | null }>((from, to) =>
+      supabase.from('license_plates').select('name, retired_at').order('id').range(from, to),
     ),
   ]);
 
@@ -225,7 +240,13 @@ export async function getStatisticsData(): Promise<StatisticsData> {
     };
   });
 
-  return { orders, fuel: fuelEntries };
+  const fleet: StatVehicle[] = vehicles.map((row) => ({
+    plate: plateKey(row.name),
+    label: row.name.trim(),
+    retired: row.retired_at !== null,
+  }));
+
+  return { orders, fuel: fuelEntries, fleet };
 }
 
 // --- Auswertung für einen Zeitraum ------------------------------------------
@@ -234,7 +255,10 @@ export interface PlateStats {
   plate: string;
   label: string;
   revenue: number;
+  /** km mit Ladung plus Leer-km, ohne Beilader. */
   km: number;
+  freightKm: number;
+  emptyKm: number;
   /** null, wenn keine km (z. B. nur Beilader). */
   revenuePerKm: number | null;
   fuel: number;
@@ -290,10 +314,28 @@ export function computeStatistics(
   const customers = new Map<string, { revenue: number; orders: number }>();
   const plates = new Map<string, PlateStats>();
 
-  const plateEntry = (key: string, label: string) => {
+  // Nur LKW aus dem Fuhrpark. Wer noch fährt, steht immer da (auch mit 0);
+  // ausgeflottete erst, wenn sie im Zeitraum etwas haben.
+  const fleet = new Map(data.fleet.map((vehicle) => [vehicle.plate, vehicle]));
+  const newPlate = (vehicle: StatVehicle): PlateStats => ({
+    plate: vehicle.plate,
+    label: vehicle.label || vehicle.plate,
+    revenue: 0,
+    km: 0,
+    freightKm: 0,
+    emptyKm: 0,
+    revenuePerKm: null,
+    fuel: 0,
+  });
+  for (const vehicle of data.fleet) {
+    if (!vehicle.retired) plates.set(vehicle.plate, newPlate(vehicle));
+  }
+  const plateEntry = (key: string): PlateStats | null => {
+    const vehicle = fleet.get(key);
+    if (!vehicle) return null;
     let entry = plates.get(key);
     if (!entry) {
-      entry = { plate: key, label: label || key, revenue: 0, km: 0, revenuePerKm: null, fuel: 0 };
+      entry = newPlate(vehicle);
       plates.set(key, entry);
     }
     return entry;
@@ -317,10 +359,14 @@ export function computeStatistics(
         emptyKm += order.emptyKm;
         if (order.revenue !== null) kmRevenue += order.revenue;
       }
-      if (order.plate) {
-        const entry = plateEntry(order.plate, order.plateLabel);
+      const entry = order.plate ? plateEntry(order.plate) : null;
+      if (entry) {
         entry.revenue += revenue;
-        if (!order.beilader) entry.km += km;
+        if (!order.beilader) {
+          entry.km += km;
+          entry.freightKm += order.freightKm;
+          entry.emptyKm += order.emptyKm;
+        }
       }
     }
 
@@ -343,12 +389,14 @@ export function computeStatistics(
   let fuelCost = 0;
   let missingFuelPrices = 0;
   for (const entry of fuel) {
+    // Auch ohne Preis gehört der LKW in die Liste — er ist ja gefahren.
+    const plate = plateEntry(entry.plate);
     if (entry.cost === null) {
       missingFuelPrices += 1;
       continue;
     }
     fuelCost += entry.cost;
-    plateEntry(entry.plate, entry.plateLabel).fuel += entry.cost;
+    if (plate) plate.fuel += entry.cost;
   }
 
   for (const entry of plates.values()) {
@@ -377,6 +425,8 @@ export function computeStatistics(
       .filter((c) => c.revenue > 0)
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 10),
-    plates: [...plates.values()].sort((a, b) => b.revenue - a.revenue),
+    plates: [...plates.values()].sort(
+      (a, b) => b.revenue - a.revenue || a.label.localeCompare(b.label),
+    ),
   };
 }
