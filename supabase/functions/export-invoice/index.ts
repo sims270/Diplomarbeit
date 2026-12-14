@@ -888,14 +888,62 @@ const COUNTRY_NAMES: Record<string, string> = {
   UK: "Großbritannien",
 };
 
-/** Ort und Land für den Empfängerblock: ["59174 Kamen", "Deutschland"]. */
-function townAndCountry(town: string): [string, string] {
-  const match = town.trim().match(/^([A-Za-z]{1,3})-\s*(.+)$/);
-  if (!match) return [town.trim(), ""];
-  const code = match[1].toUpperCase();
-  if (code === "A" || code === "AT") return [town.trim(), ""];
-  const country = COUNTRY_NAMES[code];
-  return country ? [match[2].trim(), country] : [town.trim(), ""];
+/**
+ * Länderkennzeichen am Anfang der UID-Nummer ("DE 125231890") → Land.
+ * Österreich (ATU…) steht absichtlich nicht drin: keine Landzeile.
+ */
+const UID_COUNTRIES: Record<string, string> = {
+  DE: "Deutschland",
+  IT: "Italien",
+  CHE: "Schweiz",
+  SI: "Slowenien",
+  HU: "Ungarn",
+  CZ: "Tschechien",
+  SK: "Slowakei",
+  PL: "Polen",
+  HR: "Kroatien",
+  FR: "Frankreich",
+  NL: "Niederlande",
+  BE: "Belgien",
+  LU: "Luxemburg",
+  DK: "Dänemark",
+  SE: "Schweden",
+  RO: "Rumänien",
+  BG: "Bulgarien",
+  ES: "Spanien",
+  PT: "Portugal",
+  GB: "Großbritannien",
+};
+
+function countryFromUid(uid: string | null): string {
+  const letters = (uid ?? "").trim().toUpperCase().match(/^[A-Z]+/)?.[0] ?? "";
+  // "CHE…" vor "CH…" prüfen; sonst reichen die ersten zwei Buchstaben.
+  return UID_COUNTRIES[letters.slice(0, 3)] ?? UID_COUNTRIES[letters.slice(0, 2)] ?? "";
+}
+
+/**
+ * Ort und Land für den Empfängerblock, wie auf den Rechnungen der Firma:
+ * "D-59174 Kamen" → ["59174 Kamen", "Deutschland"], das Land in einer
+ * eigenen Zeile. Österreich ohne Landzeile und ohne "A-".
+ *
+ * Das Land kommt aus dem Kürzel vor der PLZ, sonst aus der UID-Nummer: Fehlt
+ * das Kürzel in der Firmenliste, setzt die App "A-" davor (customerAddress),
+ * und ohne UID-Abgleich stünde ein deutscher Kunde als österreichischer da.
+ * Die UID ist verlässlicher und hat deshalb Vorrang vor einem "A-".
+ */
+function townAndCountry(town: string, uid: string | null): [string, string] {
+  const trimmed = town.trim();
+  const match = trimmed.match(/^([A-Za-z]{1,3})-\s*(.+)$/);
+  const code = match ? match[1].toUpperCase() : "";
+  const rest = match ? match[2].trim() : trimmed;
+  const austrian = code === "A" || code === "AT";
+
+  const fromPrefix = match && !austrian ? COUNTRY_NAMES[code] : undefined;
+  if (fromPrefix) return [rest, fromPrefix];
+  // Unbekanntes Kürzel: lieber stehen lassen als ein Land raten.
+  if (match && !austrian) return [trimmed, ""];
+
+  return [rest, countryFromUid(uid)];
 }
 
 /** Hinweis bei 0 % USt — wie auf den Rechnungen an Auslandskunden. */
@@ -976,7 +1024,7 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
 
   const name = invoice.empfaenger_name ?? "";
   const street = invoice.empfaenger_strasse ?? "";
-  const [town, country] = townAndCountry(invoice.empfaenger_ort ?? "");
+  const [town, country] = townAndCountry(invoice.empfaenger_ort ?? "", invoice.uid_nummer);
   let page = 0;
   let itemsOnPage = 0;
 
