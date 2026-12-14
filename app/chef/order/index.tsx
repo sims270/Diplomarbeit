@@ -43,7 +43,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { currentMonth } from '@/lib/month';
 import { ALL_PERIOD, isOrderInPeriod, isOrderPeriod } from '@/lib/orderPeriod';
 import { offerAccessExtension } from '@/lib/offerAccessExtension';
-import { orderNrLabel } from '@/lib/orderNr';
+import { compareByOrderNrDesc, orderNrLabel } from '@/lib/orderNr';
 import { describeSavedPdf, type SavedPdf } from '@/lib/orderPdfFile';
 import { exportOwnOrderPdf } from '@/lib/ownOrderExport';
 import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
@@ -151,6 +151,10 @@ export default function OrdersListScreen() {
     o.notes,
   ])(o), [o.loadingDate, o.loadingDateUntil, o.unloadingDate, o.unloadingDateUntil]);
 
+    // Höchste Nummer oben, "Ohne Nr." ganz oben (lib/orderNr.ts).
+    const byNr = compareByOrderNrDesc<Order | ExternalOrder | CancelledOrderNumber>((item) =>
+      isCancelledOrderNumber(item) ? item.kind === 'external' : 'recipientCompany' in item
+    );
     const own = kindFilter === 'external' ? [] : orders.filter(
       (o) =>
         inPeriod(o) &&
@@ -159,8 +163,8 @@ export default function OrdersListScreen() {
         ownMatches(o)
     );
     if (!showsExternalOrders) {
-      if (!showsCancelled) return own;
-      // An der Stelle, an der der Auftrag stand: nach Anlegedatum.
+      if (!showsCancelled) return own.sort(byNr);
+      // Storno-Zeilen werden wie die Aufträge nach ihrer Nummer einsortiert.
       const stornos = cancelled.filter(
         (c) =>
           inPeriod(c) &&
@@ -170,13 +174,13 @@ export default function OrdersListScreen() {
             [c.loadingDate, c.loadingDateUntil, c.unloadingDate, c.unloadingDateUntil]
           )
       );
-      return [...own, ...stornos].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return [...own, ...stornos].sort(byNr);
     }
 
     const external = externalOrders.filter(
       (o) => externalOrderTileStatus(o) === statusFilter && inPeriod(o) && externalMatches(o)
     );
-    return [...own, ...external].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return [...own, ...external].sort(byNr);
   }, [orders, externalOrders, cancelled, showsCancelled, t, period, statusFilter, kindFilter, showsExternalOrders, isSearching, searchWords, drivers]);
 
   const loadOrders = useCallback(async () => {

@@ -28,7 +28,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { orderNrLabel } from '@/lib/orderNr';
+import { compareByOrderNrDesc, orderNrLabel } from '@/lib/orderNr';
 
 export default function ExternalOrdersListScreen() {
   const styles = useThemedStyles(createStyles);
@@ -80,7 +80,7 @@ export default function ExternalOrdersListScreen() {
     o.notes,
   ])(o), [o.loadingDate, o.loadingDateUntil, o.unloadingDate, o.unloadingDateUntil])
       );
-    // An der Stelle, an der der Auftrag stand: nach Anlegedatum.
+    // Storno-Zeilen werden wie die Aufträge nach ihrer Nummer einsortiert.
     const stornos = cancelled.filter(
       (c) =>
         (isSearching || isOrderInPeriod(c, period)) &&
@@ -90,8 +90,8 @@ export default function ExternalOrdersListScreen() {
           [c.loadingDate, c.loadingDateUntil, c.unloadingDate, c.unloadingDateUntil]
         )
     );
-    if (stornos.length === 0) return matching;
-    return [...matching, ...stornos].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    // Höchste Nummer oben, "Ohne Nr." ganz oben (lib/orderNr.ts).
+    return [...matching, ...stornos].sort(compareByOrderNrDesc());
   }, [orders, cancelled, t, period, isSearching, searchWords]);
 
   const loadOrders = useCallback(async () => {
