@@ -59,6 +59,15 @@ export default function ChefTabLayout() {
         }}
       />
       <Tabs.Screen
+        name="statistics"
+        options={{
+          title: t("chefTabs", "statistics"),
+          tabBarIcon: ({ color }) => (
+            <IconSymbol size={28} name="chart.bar.fill" color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="profile"
         options={{
           title: t("chefTabs", "profile"),

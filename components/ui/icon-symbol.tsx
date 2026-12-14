@@ -22,6 +22,7 @@ const MAPPING = {
   'eurosign.circle.fill': 'euro',
   'person.fill': 'person',
   'square.grid.2x2': 'grid-view',
+  'chart.bar.fill': 'bar-chart',
 } as IconMapping;
 
 /**

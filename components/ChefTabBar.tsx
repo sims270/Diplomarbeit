@@ -9,13 +9,14 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-type ChefTab = '/chef' | '/chef/tank' | '/chef/profile';
+type ChefTab = '/chef' | '/chef/tank' | '/chef/statistics' | '/chef/profile';
 
-const TAB_ROUTES: string[] = ['/chef', '/chef/tank', '/chef/profile'];
+const TAB_ROUTES: string[] = ['/chef', '/chef/tank', '/chef/statistics', '/chef/profile'];
 
 // Unterseiten zählen zu dem Eintrag, von dem aus der Chef sie öffnet.
 function activeTabFor(pathname: string): ChefTab {
   if (pathname.startsWith('/chef/tank')) return '/chef/tank';
+  if (pathname.startsWith('/chef/statistics')) return '/chef/statistics';
   if (
     pathname.startsWith('/chef/profile') ||
     pathname.startsWith('/chef/account') ||
@@ -79,6 +80,11 @@ export function ChefTabBar() {
       href: '/chef/tank',
       label: t('chefTabs', 'lists'),
       icon: (color) => <RevenueFuelIcon size={28} color={color} />,
+    },
+    {
+      href: '/chef/statistics',
+      label: t('chefTabs', 'statistics'),
+      icon: (color) => <IconSymbol size={28} name="chart.bar.fill" color={color} />,
     },
     {
       href: '/chef/profile',
