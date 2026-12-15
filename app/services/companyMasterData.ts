@@ -34,7 +34,7 @@ export interface NewCompany {
 
 /**
  * PLZ so, wie sie in der Tabelle steht: Österreich ohne Kürzel (die App
- * setzt "A-" selbst davor, siehe companyAddress.ts), Ausland mit Kürzel
+ * setzt "AT-" selbst davor, siehe companyAddress.ts), Ausland mit Kürzel
  * ("D-59174"). Steht das Kürzel schon in der PLZ, bleibt sie, wie sie ist.
  */
 function storedPostcode(land: string, plz: string): string {

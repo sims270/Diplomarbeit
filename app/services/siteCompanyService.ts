@@ -12,7 +12,7 @@ import { supabase } from '@/lib/supabase';
  */
 export interface SiteCompany {
   name: string;
-  /** Vollständige Anschrift "Straße, A-PLZ Ort" — fertig für das Adressfeld des Formulars, leer wenn zur Firma nichts hinterlegt ist. */
+  /** Vollständige Anschrift "Straße, AT-PLZ Ort" — fertig für das Adressfeld des Formulars, leer wenn zur Firma nichts hinterlegt ist. */
   address: string;
   /** Kunde schickt Gutschriften statt Rechnungen (20261201120000_credit_notes.sql). */
   sendsCreditNote?: boolean;

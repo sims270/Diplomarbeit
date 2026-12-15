@@ -1,5 +1,12 @@
 import { formatDateRange, isInvalidDateRange } from '@/lib/dateFormat';
-import { escapeHtml, fieldRow, formatTimeWindow, lines } from '@/lib/pdfLayout';
+import {
+  escapeHtml,
+  formatTimeWindow,
+  lines,
+  pdfRow,
+  type PdfRow,
+  withAustriaCode,
+} from '@/lib/pdfLayout';
 
 /**
  * Weitere Lade- bzw. Entladestelle eines Auftrags, zusätzlich zur ersten:
@@ -101,29 +108,29 @@ export function formatStopTermin(stop: ExtraStop): string {
  * darunter "2. Ladestelle" mit Firma und Adresse, im selben Raster wie die
  * erste Stelle.
  */
-export function extraStopsPdfRows(
+export function extraStopsPdfGroups(
   stops: ExtraStop[],
   kind: 'loading' | 'unloading',
   firstCompany: string
-): string {
+): PdfRow[][] {
   const word = kind === 'loading' ? 'Lade' : 'Entlade';
-  return cleanStops(stops)
-    .map((stop, index) => {
-      const n = index + 2;
-      const place = [companyOf(stop, firstCompany), stop.address]
-        .map((part) => part.trim())
-        .filter(Boolean)
-        .map(lines)
-        .join('<br/>');
-      // Referenz und Ladegut nur, wenn eingetragen — ältere Stellen haben keine.
-      return (
-        fieldRow(`${n}. ${word}termin:`, escapeHtml(formatStopTermin(stop)), { gap: 1, bold: true }) +
-        fieldRow(`${n}. ${word}stelle:`, place, { gap: 1 }) +
-        (stop.reference ? fieldRow(`${n}. Referenz:`, lines(stop.reference), { gap: 1 }) : '') +
-        (stop.cargo ? fieldRow(`${n}. Ladegut:`, lines(stop.cargo), { gap: 1 }) : '')
-      );
-    })
-    .join('\n');
+  return cleanStops(stops).map((stop, index) => {
+    const n = index + 2;
+    const place = [companyOf(stop, firstCompany), withAustriaCode(stop.address)]
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map(lines)
+      .join('<br/>');
+    // Referenz und Ladegut nur, wenn eingetragen — ältere Stellen haben keine.
+    // Eine Gruppe: Termin, Stelle, Referenz und Ladegut einer Stelle werden
+    // nicht auf zwei Seiten getrennt.
+    return [
+      pdfRow(`${n}. ${word}termin:`, escapeHtml(formatStopTermin(stop)), { gap: 1, bold: true }),
+      pdfRow(`${n}. ${word}stelle:`, place, { gap: 1 }),
+      ...(stop.reference ? [pdfRow(`${n}. Referenz:`, lines(stop.reference), { gap: 1 })] : []),
+      ...(stop.cargo ? [pdfRow(`${n}. Ladegut:`, lines(stop.cargo), { gap: 1 })] : []),
+    ];
+  });
 }
 
 /**

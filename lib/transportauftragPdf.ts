@@ -1,15 +1,20 @@
 import type { ExternalOrder } from '@/app/services/externalOrderService';
 import { dateToIso, formatDateRange, isoToGerman } from '@/lib/dateFormat';
-import { extraStopsPdfRows } from '@/lib/extraStops';
+import { extraStopsPdfGroups } from '@/lib/extraStops';
 import {
   escapeHtml,
   fieldRow,
   footer,
   formatTimeWindow,
   letterhead,
+  lineCount,
   lines,
   nl2p,
   PDF_STYLES,
+  pdfRow,
+  sentenceHeightPt,
+  splitOrderRows,
+  withAustriaCode,
 } from '@/lib/pdfLayout';
 
 /**
@@ -164,9 +169,9 @@ const PAGE_3_CLOSING = `
   <p class="size9 b center confirmNote">Bitte bestätigen Sie den Transportauftrag in der App bzw. per E-Mail. Ein Rücktritt ist nur innerhalb einer Stunde nach der Bestätigung möglich, danach ist der Auftrag verbindlich.</p>
 `;
 
-/** Firma und Anschrift untereinander; leere Teile fallen weg. */
+/** Firma und Anschrift untereinander; leere Teile fallen weg. Österreich als "AT-". */
 function place(company: string, address: string): string {
-  return [company, address]
+  return [company, withAustriaCode(address)]
     .map((part) => part.trim())
     .filter(Boolean)
     .map(lines)
@@ -232,8 +237,55 @@ export function buildTransportauftragHtml(order: ExternalOrder): string {
   // Nur wenn der Chef "Tauschpaletten" angehakt hat: Der Frächter soll es
   // vorher wissen (20261210140000_pallet_exchange.sql).
   const pallets = order.palletExchange
-    ? fieldRow('Tauschpaletten:', escapeHtml('Ja, Europaletten'), { boldLabel: true })
-    : '';
+    ? [pdfRow('Tauschpaletten:', escapeHtml('Ja, Europaletten'), { boldLabel: true })]
+    : [];
+
+  const intro = 'Wie bereits telefonisch mit Ihnen vereinbart, übernehmen Sie in unserem Auftrag folgenden Transport:';
+  const recipient = place(order.recipientCompany, order.recipientAddress);
+  const contact = lines(order.recipientContact);
+  // Kopf bis zur ersten Zeile: Abstand, "An Firma" (Wertespalte ab 70,8 pt),
+  // Leerzeile, "z.H.", dann der Satz mit Leerzeile davor.
+  const headWidth = 595.32 - 53.9 - 35.3 - 70.8;
+  const headHeight =
+    17.85 +
+    lineCount(recipient || ' ', headWidth) * 12.65 +
+    12.65 +
+    lineCount(contact || ' ', headWidth) * 12.65 +
+    sentenceHeightPt(intro);
+
+  // Gruppen bleiben beim Seitenumbruch zusammen.
+  const pages = splitOrderRows(
+    [
+      [
+        pdfRow('Ladetermin:', escapeHtml(loadingUntil), { gap: 2, bold: true }),
+        pdfRow('Ladestelle:', place(order.loadingCompany, order.loadingAddress), { gap: 1 }),
+      ],
+      ...extraStopsPdfGroups(order.extraLoadingStops, 'loading', order.loadingCompany),
+      [
+        pdfRow('Referenznummer:', lines(order.loadingNumber), { gap: 2 }),
+        pdfRow('Ladegut:', cargo, { gap: 1 }),
+        ...pallets,
+      ],
+      [
+        pdfRow('Entladetermin:', escapeHtml(unloadingUntil), { gap: 2, bold: true }),
+        pdfRow('Entladestelle:', place(order.unloadingCompany, order.unloadingAddress), { gap: 2 }),
+      ],
+      ...extraStopsPdfGroups(order.extraUnloadingStops, 'unloading', order.unloadingCompany),
+      [
+        pdfRow('Frachtsatz:', price(order.freightRate, ' (inkl. allen Mauten, Nebenspesen u. Unterwegskosten).'), { gap: 2, boldLabel: true }),
+        pdfRow('Terminzuschlag:', price(order.deadlineSurcharge, ''), { boldLabel: true }),
+        ...(order.paymentTerms.trim()
+          ? [pdfRow('Zahlungsziel:', lines(order.paymentTerms.replace(/ \/ /g, '\n')), { boldLabel: true })]
+          : []),
+      ],
+      [pdfRow('Transportmittel:', lines(order.vehicleType), { gap: 1, boldLabel: true })],
+      [pdfRow('Sonstiges:', lines(order.notes), { gap: 1, boldLabel: true })],
+    ],
+    headHeight
+  );
+  const dateRow = `<div class="dateRow"><span class="dateBlock">Stadlhof, ${today}<br/>Nr. ${escapeHtml(order.orderNr)}</span></div>`;
+  // Die Geschäftsbedingungen folgen auf die Auftragsseiten.
+  const legalPage = pages.length + 1;
 
   return `<!DOCTYPE html>
 <html lang="de">
@@ -244,41 +296,32 @@ ${PDF_STYLES}
 </style>
 </head>
 <body>
-
   <div class="page order">
     ${letterhead}
-    <div class="dateRow"><span class="dateBlock">Stadlhof, ${today}<br/>Nr. ${escapeHtml(order.orderNr)}</span></div>
-
+    ${dateRow}
     <h1 class="title">TRANSPORTAUFTRAG</h1>
-
     <!-- Empfänger: Firma mit Anschrift darunter in derselben Spalte, "z.H."
          als eigene Zeile. Fehlt die Anschrift, fällt sie weg. -->
     <div class="head">
-      ${fieldRow('An Firma:', place(order.recipientCompany, order.recipientAddress))}
-      ${fieldRow('z.H.:', lines(order.recipientContact), { gap: 1 })}
+      ${fieldRow('An Firma:', recipient)}
+      ${fieldRow('z.H.:', contact, { gap: 1 })}
     </div>
-    <div class="gap1">Wie bereits telefonisch mit Ihnen vereinbart, übernehmen Sie in unserem Auftrag folgenden Transport:</div>
-
-    ${fieldRow('Ladetermin:', escapeHtml(loadingUntil), { gap: 2, bold: true })}
-    ${fieldRow('Ladestelle:', place(order.loadingCompany, order.loadingAddress), { gap: 1 })}
-    ${extraStopsPdfRows(order.extraLoadingStops, 'loading', order.loadingCompany)}
-    ${fieldRow('Referenznummer:', lines(order.loadingNumber), { gap: 2 })}
-    ${fieldRow('Ladegut:', cargo, { gap: 1 })}
-    ${pallets}
-    ${fieldRow('Entladetermin:', escapeHtml(unloadingUntil), { gap: 2, bold: true })}
-    ${fieldRow('Entladestelle:', place(order.unloadingCompany, order.unloadingAddress), { gap: 2 })}
-    ${extraStopsPdfRows(order.extraUnloadingStops, 'unloading', order.unloadingCompany)}
-    ${fieldRow('Frachtsatz:', price(order.freightRate, ' (inkl. allen Mauten, Nebenspesen u. Unterwegskosten).'), { gap: 2, boldLabel: true })}
-    ${fieldRow('Terminzuschlag:', price(order.deadlineSurcharge, ''), { boldLabel: true })}
-    ${order.paymentTerms.trim()
-      ? fieldRow('Zahlungsziel:', lines(order.paymentTerms.replace(/ \/ /g, '\n')), { boldLabel: true })
-      : ''}
-    ${fieldRow('Transportmittel:', lines(order.vehicleType), { gap: 1, boldLabel: true })}
-    ${fieldRow('Sonstiges:', lines(order.notes), { gap: 1, boldLabel: true })}
-
+    <div class="gap1">${escapeHtml(intro)}</div>
+    ${pages[0]}
     ${footer('Seite | 1')}
   </div>
-
+${pages
+  .slice(1)
+  .map(
+    (rows, i) => `  <div class="page order">
+    ${letterhead}
+    ${dateRow}
+    <div class="gap1"></div>
+    ${rows}
+    ${footer(`Seite | ${i + 2}`)}
+  </div>`
+  )
+  .join('\n')}
   <div class="page legal">
     ${letterhead}
     ${PAGE_2_TERMS}
@@ -288,7 +331,7 @@ ${PDF_STYLES}
     ${PAGE_2_ERKLAERUNG}
     <h2 class="spaced">Vereinbarung</h2>
     ${PAGE_2_VEREINBARUNG}
-    ${footer('Seite | 2')}
+    ${footer(`Seite | ${legalPage}`)}
   </div>
 
   <div class="page legal p3">
@@ -298,7 +341,7 @@ ${PDF_STYLES}
     ${PAGE_3_REST}
     ${PAGE_3_KUNDENSCHUTZ}
     ${PAGE_3_CLOSING}
-    ${footer('Seite | 3')}
+    ${footer(`Seite | ${legalPage + 1}`)}
   </div>
 
 </body>

@@ -1,6 +1,6 @@
 import type { Order } from '@/app/services/orderService';
 import { dateToIso, formatDateRange, isoToGerman } from '@/lib/dateFormat';
-import { extraStopsPdfRows } from '@/lib/extraStops';
+import { extraStopsPdfGroups } from '@/lib/extraStops';
 import {
   escapeHtml,
   fieldRow,
@@ -9,11 +9,14 @@ import {
   letterhead,
   lines,
   PDF_STYLES,
+  pdfRow,
+  splitOrderRows,
+  withAustriaCode,
 } from '@/lib/pdfLayout';
 
-/** Firma und Anschrift untereinander; leere Teile fallen weg. */
+/** Firma und Anschrift untereinander; leere Teile fallen weg. Österreich als "AT-". */
 function place(company: string, address: string): string {
-  return [company, address]
+  return [company, withAustriaCode(address)]
     .map((part) => part.trim())
     .filter(Boolean)
     .map(lines)
@@ -44,6 +47,32 @@ export function buildOwnOrderHtml(order: Order, driverUsername?: string): string
   // toLocaleDateString('de-AT') ließe sie weg ("5.10.2026").
   const today = isoToGerman(dateToIso(new Date()));
 
+  // Kopf bis zur ersten Zeile: nur "Fahrer:" (mit Abstand), sonst nichts.
+  const headHeight = 17.85 + (driverUsername ? 12.65 : 0);
+  // Gruppen bleiben beim Seitenumbruch zusammen.
+  const pages = splitOrderRows(
+    [
+      [
+        pdfRow('Ladetermin:', escapeHtml(loadingUntil), { gap: driverUsername ? 2 : 0, bold: true }),
+        pdfRow('Ladestelle:', place(order.loadingCompany, order.loadingAddress), { gap: 1 }),
+      ],
+      ...extraStopsPdfGroups(order.extraLoadingStops, 'loading', order.loadingCompany),
+      [
+        ...(order.referenceNumber.trim()
+          ? [pdfRow('Referenznummer:', lines(order.referenceNumber), { gap: 2 })]
+          : []),
+        pdfRow('Ladegut:', place(order.cargoDescription, order.loadingMeters), { gap: 2 }),
+      ],
+      [
+        pdfRow('Entladetermin:', escapeHtml(unloadingUntil), { gap: 2, bold: true }),
+        pdfRow('Entladestelle:', place(order.unloadingCompany, order.unloadingAddress), { gap: 2 }),
+      ],
+      ...extraStopsPdfGroups(order.extraUnloadingStops, 'unloading', order.unloadingCompany),
+    ],
+    headHeight
+  );
+  const dateRow = `<div class="dateRow"><span class="dateBlock">Stadlhof, ${today}<br/>Transportnummer ${escapeHtml(order.orderNr)}</span></div>`;
+
   return `<!DOCTYPE html>
 <html lang="de">
 <head>
@@ -56,7 +85,7 @@ ${PDF_STYLES}
 
   <div class="page order">
     ${letterhead}
-    <div class="dateRow"><span class="dateBlock">Stadlhof, ${today}<br/>Transportnummer ${escapeHtml(order.orderNr)}</span></div>
+    ${dateRow}
 
     <h1 class="title">TRANSPORTAUFTRAG</h1>
 
@@ -65,17 +94,22 @@ ${PDF_STYLES}
       ${driverUsername ? fieldRow('Fahrer:', escapeHtml(driverUsername)) : ''}
     </div>
 
-    ${fieldRow('Ladetermin:', escapeHtml(loadingUntil), { gap: driverUsername ? 2 : 0, bold: true })}
-    ${fieldRow('Ladestelle:', place(order.loadingCompany, order.loadingAddress), { gap: 1 })}
-    ${extraStopsPdfRows(order.extraLoadingStops, 'loading', order.loadingCompany)}
-    ${order.referenceNumber.trim() ? fieldRow('Referenznummer:', lines(order.referenceNumber), { gap: 2 }) : ''}
-    ${fieldRow('Ladegut:', place(order.cargoDescription, order.loadingMeters), { gap: 2 })}
-    ${fieldRow('Entladetermin:', escapeHtml(unloadingUntil), { gap: 2, bold: true })}
-    ${fieldRow('Entladestelle:', place(order.unloadingCompany, order.unloadingAddress), { gap: 2 })}
-    ${extraStopsPdfRows(order.extraUnloadingStops, 'unloading', order.unloadingCompany)}
+    ${pages[0]}
 
     ${footer('Seite | 1')}
   </div>
+${pages
+  .slice(1)
+  .map(
+    (rows, i) => `  <div class="page order">
+    ${letterhead}
+    ${dateRow}
+    <div class="gap1"></div>
+    ${rows}
+    ${footer(`Seite | ${i + 2}`)}
+  </div>`
+  )
+  .join('\n')}
 
 </body>
 </html>`;

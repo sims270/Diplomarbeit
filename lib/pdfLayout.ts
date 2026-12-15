@@ -131,6 +131,166 @@ export function fieldRow(
   return `<div class="${classes}"><div class="${labelClass}">${escapeHtml(label)}</div><div class="v">${valueHtml}</div></div>`;
 }
 
+/**
+ * Österreich steht als "AT-" vor der PLZ (Vorgabe der Firma, 15.12.2026).
+ * Gespeicherte Adressen haben oft noch "A-" — das wird beim Drucken
+ * umgeschrieben. Nur vor vierstelligen PLZ: Österreich hat keine
+ * fünfstelligen, "A-59757" ist ein falsch erfasstes Ausland und bleibt.
+ */
+export function withAustriaCode(text: string): string {
+  return text.replace(/\bA\s*-\s*(\d{4})\b(?!\d)/g, 'AT-$1');
+}
+
+// ---- Seitenumbruch auf Seite 1 ------------------------------------------
+//
+// Kopf und Fuß liegen fest auf dem Blatt, der Inhalt dazwischen fließt. Bei
+// vielen Lade-/Entladestellen liefe er in die Fußzeile (Bankverbindung).
+// Ob er passt, lässt sich nicht messen — das HTML wird erst im Browser bzw.
+// von expo-print gesetzt. Deshalb wird die Höhe jeder Zeile geschätzt:
+// Zeilen mal Zeilenabstand, die Zahl der Zeilen aus der Textbreite in Arial.
+// Was nicht mehr passt, kommt auf eine eigene Folgeseite.
+
+/** Breiten in Arial in 1/1000 der Schriftgröße (wie export-invoice). */
+const ARIAL_WIDTHS: Record<string, number> = {
+  ' ': 278, '.': 278, ',': 278, ':': 278, ';': 278, '!': 278, '/': 278, "'": 191,
+  '-': 333, '(': 333, ')': 333, '&': 667,
+  i: 222, j: 222, l: 222, f: 278, t: 278, r: 333,
+  c: 500, k: 500, s: 500, v: 500, x: 500, y: 500, z: 500,
+  m: 833, w: 722,
+  I: 278, J: 500, L: 556, F: 611, T: 611, Z: 611,
+  C: 722, D: 722, H: 722, N: 722, R: 722, U: 722,
+  G: 778, O: 778, Q: 778, M: 833, W: 944,
+};
+
+/** Seite 1: Arial 11,04 pt, Zeilenabstand 12,65 pt (siehe PDF_STYLES). */
+const FONT_PT = 11.04;
+const LINE_PT = 12.65;
+/** Wertespalte: Blattbreite minus Ränder (53,9 + 35,3) minus Bezeichnung (108). */
+const VALUE_WIDTH_PT = PAGE_WIDTH_PT - 53.9 - 35.3 - 108;
+/** Ganze Textbreite, für Sätze ohne Bezeichnung. */
+export const TEXT_WIDTH_PT = PAGE_WIDTH_PT - 53.9 - 35.3;
+/** Oberkante des Inhalts (padding-top von .page.order). */
+const CONTENT_TOP_PT = 134.8;
+/**
+ * Unterkante des Inhalts: Die Fußzeile beginnt bei 731,92 pt, ihre erste
+ * Zeile steht bei 743 pt. Mit Luft, weil die Breite nur geschätzt ist.
+ */
+const CONTENT_BOTTOM_PT = 718;
+/** Datum und Nummer rechts oben (.dateRow): zwei Zeilen à 13,6 pt. */
+const DATE_ROW_PT = 2 * 13.6;
+
+/**
+ * Geschätzte Breite in Punkt. Unbekannte Zeichen wie Großbuchstaben bzw.
+ * Kleinbuchstaben/Ziffern; fett rund 10 % breiter, dazu 5 % Reserve, damit
+ * eine Zeile eher zu früh als zu spät als umgebrochen gilt.
+ */
+function textWidthPt(text: string, bold: boolean): number {
+  let units = 0;
+  for (const char of text) {
+    const plain = char.normalize('NFD')[0];
+    units += ARIAL_WIDTHS[plain] ?? (/[A-Z]/.test(plain) ? 667 : 556);
+  }
+  return (units / 1000) * FONT_PT * (bold ? 1.1 : 1) * 1.05;
+}
+
+/** Wie viele Zeilen ein Absatz bei dieser Breite braucht (Umbruch an Leerzeichen). */
+function wrappedLineCount(text: string, widthPt: number, bold: boolean): number {
+  let count = 1;
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (!line || textWidthPt(candidate, bold) <= widthPt) {
+      line = candidate;
+    } else {
+      count += 1;
+      line = word;
+    }
+    // Ein Wort breiter als die Spalte bricht der Browser hart um.
+    const width = textWidthPt(line, bold);
+    if (width > widthPt) {
+      count += Math.ceil(width / widthPt) - 1;
+      line = '';
+    }
+  }
+  return count;
+}
+
+/** Text eines HTML-Werts, je <br/> ein Absatz. */
+function paragraphsOf(html: string): string[] {
+  return html.split(/<br\s*\/?>/i).map((part) =>
+    part
+      .replace(/<[^>]*>/g, '')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+  );
+}
+
+/** Zeilen, die ein HTML-Wert in einer Spalte dieser Breite belegt. */
+export function lineCount(html: string, widthPt: number, bold = false): number {
+  return paragraphsOf(html).reduce((sum, text) => sum + wrappedLineCount(text, widthPt, bold), 0);
+}
+
+/** Eine Zeile "Bezeichnung: Wert", noch nicht gesetzt — für den Seitenumbruch. */
+export interface PdfRow {
+  label: string;
+  valueHtml: string;
+  options: { gap?: 0 | 1 | 2; bold?: boolean; boldLabel?: boolean };
+}
+
+export function pdfRow(label: string, valueHtml: string, options: PdfRow['options'] = {}): PdfRow {
+  return { label, valueHtml, options };
+}
+
+/** Höhe einer Zeile samt Abstand davor. */
+function rowHeightPt(row: PdfRow, withGap: boolean): number {
+  const gap = withGap ? (row.options.gap ?? 0) * LINE_PT : 0;
+  // Wird die Bezeichnung selbst umgebrochen, ist sie die höhere Spalte.
+  const labelLines = lineCount(escapeHtml(row.label), 108, Boolean(row.options.bold || row.options.boldLabel));
+  const valueLines = row.valueHtml.trim() ? lineCount(row.valueHtml, VALUE_WIDTH_PT, Boolean(row.options.bold)) : 1;
+  return gap + Math.max(labelLines, valueLines) * LINE_PT;
+}
+
+/** Höhe eines freien Satzes über die ganze Breite, mit einer Leerzeile davor. */
+export function sentenceHeightPt(text: string): number {
+  return LINE_PT + lineCount(escapeHtml(text), TEXT_WIDTH_PT) * LINE_PT;
+}
+
+/** Höhe des Kopfs von Seite 1 bis zum Titel (Datum, Nummer, "TRANSPORTAUFTRAG"). */
+const TITLE_PT = 11.6 + 24;
+
+/**
+ * Verteilt die Zeilen von Seite 1 auf Blätter. `groups` sind Zeilen, die
+ * zusammenbleiben (z. B. Termin und Stelle einer weiteren Entladestelle);
+ * `headHeightPt` ist, was auf Seite 1 zwischen Titel und erster Zeile steht.
+ * Auf einer Folgeseite fällt der Abstand vor der ersten Zeile weg.
+ * Ergebnis: das HTML der Zeilen je Blatt, mindestens ein Blatt.
+ */
+export function splitOrderRows(groups: PdfRow[][], headHeightPt: number): string[] {
+  const pages: string[][] = [[]];
+  let used = CONTENT_TOP_PT + DATE_ROW_PT + TITLE_PT + headHeightPt;
+
+  for (const group of groups.filter((g) => g.length > 0)) {
+    const page = pages[pages.length - 1];
+    const height = group.reduce((sum, row, i) => sum + rowHeightPt(row, page.length > 0 || i > 0), 0);
+    if (used + height > CONTENT_BOTTOM_PT && page.length > 0) {
+      pages.push([]);
+      // Folgeseite: Datum und Nummer wie auf Seite 1, dann eine Leerzeile.
+      used = CONTENT_TOP_PT + DATE_ROW_PT + LINE_PT;
+    }
+    const target = pages[pages.length - 1];
+    for (const row of group) {
+      const first = target.length === 0 && pages.length > 1;
+      used += rowHeightPt(row, !first);
+      target.push(
+        fieldRow(row.label, row.valueHtml, first ? { ...row.options, gap: 0 } : row.options)
+      );
+    }
+  }
+  return pages.map((rows) => rows.join('\n    '));
+}
+
 /*
  * Gemeinsames <style> für alle erzeugten Dokumente.
  *

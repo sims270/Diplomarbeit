@@ -24,11 +24,16 @@ export function formatCompanyAddress({ strasse, plz, ort }: AddressRow): string 
 }
 
 /**
- * Österreichische Schreibweise mit Länderkürzel vor der Postleitzahl. Ein
- * Land steht nicht in der Tabelle, das Kürzel ist deshalb fix "A-" — eine
- * PLZ, die schon eines mitbringt (etwa "D-59174" bei einer deutschen
- * Firma), bleibt unangetastet.
+ * Länderkürzel vor der Postleitzahl. Ein Land steht nicht in der Tabelle;
+ * eine vierstellige PLZ ohne Kürzel ist österreichisch und bekommt "AT-"
+ * (Vorgabe der Firma, 15.12.2026; früher "A-"). Eine PLZ, die schon eines
+ * mitbringt (etwa "D-59174"), bleibt unangetastet, ein altes "A-" wird
+ * "AT-". Eine fünfstellige PLZ ohne Kürzel ist nicht österreichisch — welches
+ * Land, wird nicht geraten; sie bleibt ohne Kürzel.
  */
 function withCountryCode(postcode: string): string {
-  return /^[A-Za-z]{1,3}-/.test(postcode) ? postcode : `A-${postcode}`;
+  const austrian = postcode.match(/^A\s*-\s*(\d{4})$/i);
+  if (austrian) return `AT-${austrian[1]}`;
+  if (/^[A-Za-z]{1,3}\s*-/.test(postcode)) return postcode;
+  return /^\d{4}$/.test(postcode) ? `AT-${postcode}` : postcode;
 }

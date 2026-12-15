@@ -320,7 +320,7 @@ function computeTotals({ invoice, items }: InvoiceWithItems) {
 }
 
 /**
- * Die Adressen stehen als "Straße, A-PLZ Ort" in der Datenbank (siehe
+ * Die Adressen stehen als "Straße, AT-PLZ Ort" in der Datenbank (siehe
  * formatAddress in app/services/siteCompanyService.ts). Für den
  * Empfängerblock braucht es beide Teile untereinander, für die Zeilen
  * "lt. Weisung in ..." dagegen nur den Ort — genau so steht es auf der
@@ -445,14 +445,21 @@ interface CustomerRow {
 }
 
 /**
- * "Straße, A-PLZ Ort" aus site_companies — dieselbe Schreibweise wie
+ * "Straße, AT-PLZ Ort" aus site_companies — dieselbe Schreibweise wie
  * formatCompanyAddress in app/services/companyAddress.ts, damit
  * splitAddress sie wieder in Straße und Ort zerlegen kann.
  */
 function customerAddress(customer: CustomerRow | null): string {
   if (!customer) return "";
   const plz = customer.plz?.trim();
-  const postcode = plz && !/^[A-Za-z]{1,3}-/.test(plz) ? `A-${plz}` : plz;
+  // Wie withCountryCode in app/services/companyAddress.ts: Österreich "AT-".
+  const postcode = !plz
+    ? plz
+    : /^A\s*-\s*\d{4}$/i.test(plz)
+    ? `AT-${plz.replace(/^A\s*-\s*/i, "")}`
+    : /^[A-Za-z]{1,3}\s*-/.test(plz) || !/^\d{4}$/.test(plz)
+    ? plz
+    : `AT-${plz}`;
   const town = [postcode, customer.ort?.trim()].filter(Boolean).join(" ");
   return [customer.strasse?.trim(), town].filter(Boolean).join(", ");
 }
@@ -704,12 +711,13 @@ function stelleText(
 }
 
 /**
- * Kürzel nach ISO, wie sie in Adressen getippt werden ("AT-8605"), in der
- * Schreibweise der Rechnungen ("A-8605") — die Kürzel aus COUNTRY_NAMES.
+ * Getippte Kürzel in der Schreibweise der Rechnungen: Österreich "AT-"
+ * (Vorgabe der Firma, 15.12.2026), die übrigen Länder wie in COUNTRY_NAMES
+ * ("DE-59174" → "D-59174").
  */
 const ISO_TO_PLATE: Record<string, string> = {
-  AT: "A", DE: "D", IT: "I", SI: "SLO", HU: "H", FR: "F", BE: "B",
-  LU: "L", SE: "S", ES: "E", PT: "P", LI: "FL", UK: "GB",
+  A: "AT", DE: "D", IT: "I", SI: "SLO", HU: "H", FR: "F", BE: "B",
+  LU: "L", SE: "S", ES: "E", PT: "P", LI: "FL", UK: "GB", EL: "GR",
 };
 
 /** PLZ mit Kürzel davor: "D-35683", "AT - 8605". */
@@ -719,14 +727,14 @@ const BARE_PLZ = /(^|[\s,/])(\d{4,5})(?=\s+\p{L})/gu;
 
 /**
  * Vor jeder PLZ der Lade- und Entladestelle steht das Land, wie auf den
- * Rechnungen der Firma ("D-35683 Dillenburg", "A-8605 Kapfenberg"):
+ * Rechnungen der Firma ("D-35683 Dillenburg", "AT-8605 Kapfenberg"):
  *
- *   * Ein vorhandenes Kürzel wird vereinheitlicht: "AT-" → "A-", "DE-" → "D-".
+ *   * Ein vorhandenes Kürzel wird vereinheitlicht: "A-" → "AT-", "DE-" → "D-".
  *   * Fehlt es, kommt es aus der Firmenliste (site_companies): eine Firma
  *     mit derselben PLZ, deren PLZ dort ein Kürzel hat — seit
  *     20261119230000_fix_foreign_postcodes.sql auch bei ausländischen
  *     Kunden. Eine vierstellige PLZ ohne Kürzel ist dort österreichisch,
- *     wie formatCompanyAddress sie schreibt ("A-").
+ *     wie formatCompanyAddress sie schreibt ("AT-").
  *   * Aus der PLZ allein wird das Land nicht geraten ("35683" könnte auch
  *     Italien sein). Findet sich nichts Eindeutiges, bleibt die PLZ, wie sie
  *     ist — der Chef kann sie im Formular ergänzen.
@@ -758,7 +766,7 @@ async function addCountryCodes(adminClient: SupabaseClient, texts: string[]): Pr
       const match = (row.plz ?? "").trim().match(/^(?:([A-Za-z]{1,3})\s*-\s*)?(\d{4,5})$/);
       if (!match || match[2] !== plz) continue;
       if (match[1]) found.add(ISO_TO_PLATE[match[1].toUpperCase()] ?? match[1].toUpperCase());
-      else if (plz.length === 4) found.add("A");
+      else if (plz.length === 4) found.add("AT");
     }
     // Nur ein eindeutiges Land: Dieselbe PLZ in zwei Ländern wäre geraten.
     if (found.size === 1) codes.set(plz, [...found][0]);
@@ -1244,6 +1252,7 @@ const COUNTRY_NAMES: Record<string, string> = {
   PT: "Portugal",
   GB: "Großbritannien",
   UK: "Großbritannien",
+  GR: "Griechenland",
 };
 
 /**
@@ -1271,6 +1280,8 @@ const UID_COUNTRIES: Record<string, string> = {
   ES: "Spanien",
   PT: "Portugal",
   GB: "Großbritannien",
+  // Griechenland führt in der UID "EL", nicht "GR".
+  EL: "Griechenland",
 };
 
 function countryFromUid(uid: string | null): string {
@@ -1282,12 +1293,12 @@ function countryFromUid(uid: string | null): string {
 /**
  * Ort und Land für den Empfängerblock, wie auf den Rechnungen der Firma:
  * "D-59174 Kamen" → ["59174 Kamen", "Deutschland"], das Land in einer
- * eigenen Zeile. Österreich ohne Landzeile und ohne "A-".
+ * eigenen Zeile. Österreich ohne Landzeile und ohne "AT-".
  *
  * Das Land kommt aus dem Kürzel vor der PLZ, sonst aus der UID-Nummer: Fehlt
- * das Kürzel in der Firmenliste, setzt die App "A-" davor (customerAddress),
+ * das Kürzel in der Firmenliste, setzt die App "AT-" davor (customerAddress),
  * und ohne UID-Abgleich stünde ein deutscher Kunde als österreichischer da.
- * Die UID ist verlässlicher und hat deshalb Vorrang vor einem "A-".
+ * Die UID ist verlässlicher und hat deshalb Vorrang vor einem "AT-".
  */
 function townAndCountry(town: string, uid: string | null): [string, string] {
   const trimmed = town.trim();
