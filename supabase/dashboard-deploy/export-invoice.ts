@@ -1229,8 +1229,13 @@ function dieselLabel(template: string | null, prozent: number | null, item: Item
     ? label.replace(/\s*\{prozent\}\s*%?\s*/g, " ").replace(/\s+/g, " ").trim()
     : label.replaceAll("{prozent}", String(prozent).replace(".", ","));
   // Die KW des Zuschlags trägt der Chef ein, wenn sie nicht die der Ladung ist.
-  const kw = (item.diesel_kw ?? "").trim() || isoWeek(item.ladedatum ?? item.position_datum);
-  return label.replaceAll("{kw}", kw);
+  const ownKw = (item.diesel_kw ?? "").trim();
+  if (label.includes("{kw}")) {
+    return label.replaceAll("{kw}", ownKw || isoWeek(item.ladedatum ?? item.position_datum));
+  }
+  // Text ohne {kw} (etwa eine Rechnung von vor der Kundenvorlage): Eine
+  // eingetragene KW kommt trotzdem auf die Rechnung, sonst ginge sie verloren.
+  return ownKw ? `${label} KW ${ownKw}` : label;
 }
 
 /**

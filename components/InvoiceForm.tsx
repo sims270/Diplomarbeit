@@ -636,9 +636,13 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
               />
             </View>
           </View>
-          {/* Nur wenn der Text des Zuschlags eine KW enthält: Die Woche des
-              Dieselzuschlags ist nicht immer die der Ladung. */}
-          {header.dieselText.includes('{kw}') || item.dieselKw ? (
+          {/* Je Position eine eigene KW: Auf einer Sammelrechnung kann eine
+              Ladung aus KW 49 und eine aus KW 50 stehen. Sichtbar, sobald die
+              Position einen Zuschlag hat oder der Text eine KW vorsieht. */}
+          {header.dieselText.includes('{kw}') ||
+          item.dieselKw ||
+          item.dieselBetrag.trim() ||
+          item.dieselProzent.trim() ? (
             <TextInput
               placeholderTextColor={c.placeholder}
               keyboardAppearance={scheme}
