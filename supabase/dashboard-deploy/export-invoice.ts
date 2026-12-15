@@ -314,6 +314,19 @@ const TOTAL_PT = 17;
 /** Zeile "Übertrag:" — höher als LINE_PT, sonst schneidet Excel die
  *  Ü-Punkte der fetten Schrift oben ab. */
 const CARRY_ROW_PT = 15;
+/**
+ * Zeile mit großem Umlaut (Ä, Ö, Ü): Bei LINE_PT schneidet Excel die Punkte
+ * oben ab. Nur diese Zeilen werden höher — alle höher zu machen hieße, dass
+ * auf eine Seite eine Position weniger passt.
+ */
+const UMLAUT_PT = 15;
+
+/** Höhe einer Zeile: LINE_PT, mit großem Umlaut im Text UMLAUT_PT. */
+function lineHeight(values: Record<string, unknown>): number {
+  return Object.values(values).some((value) => typeof value === "string" && /[ÄÖÜ]/.test(value))
+    ? UMLAUT_PT
+    : LINE_PT;
+}
 /** Abstand zwischen zwei Positionen und vor den Summen. */
 const GAP_PT = 6;
 /** Platz zwischen oberem und unterem Rand (180 mm = 510 pt) mit etwas Luft,
@@ -1362,9 +1375,10 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
 
   /** "Übertrag:" mit der Summe bisher — am Ende einer Seite und oben auf der nächsten. */
   function writeCarry(amount: number) {
-    // Links unter "Datum", wie "Nettobetrag gesamt:".
-    const row = addRow(CARRY_ROW_PT, { a: "Übertrag:" });
-    row.getCell("a").font = { ...BASE_FONT, bold: true };
+    // Unter "Bezeichnung", auf Höhe von "pauschal" — wie auf den
+    // Sammelrechnungen der Firma.
+    const row = addRow(CARRY_ROW_PT, { b: "Übertrag:" });
+    row.getCell("b").font = { ...BASE_FONT, bold: true };
     money(row, amount);
     row.getCell("f").font = { ...BASE_FONT, bold: true };
     return row;
@@ -1389,15 +1403,17 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   /** Alle Zeilen einer Position, damit sich vorher ausrechnen lässt, ob sie passt. */
   function itemLines(item: ItemRow): Line[] {
     const lines: Line[] = [];
-    const push = (values: Partial<Record<Col, unknown>>, after?: (row: ReturnType<typeof addRow>) => void) =>
+    const push = (values: Partial<Record<Col, unknown>>, after?: (row: ReturnType<typeof addRow>) => void) => {
+      const height = lineHeight(values);
       lines.push({
-        height: LINE_PT,
+        height,
         write: () => {
-          const row = addRow(LINE_PT, values);
+          const row = addRow(height, values);
           after?.(row);
           return row;
         },
       });
+    };
 
     push({ a: toExcelDate(item.position_datum), b: item.bezeichnung ?? "" }, (row) => {
       row.getCell("a").numFmt = "dd.mm.yyyy";
@@ -1475,7 +1491,7 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   const ustSatz = toNumber(invoice.ust_satz);
   const reverseCharge = ustSatz === 0;
   const totalsHeight =
-    TOTAL_PT * 2 + LINE_PT * 2 + GAP_PT + (reverseCharge ? LINE_PT + CARRY_ROW_PT : 0);
+    TOTAL_PT * 2 + LINE_PT + UMLAUT_PT + GAP_PT + (reverseCharge ? LINE_PT + CARRY_ROW_PT : 0);
 
   if (used + totalsHeight > PAGE_PT) newPage(carried);
 
@@ -1502,7 +1518,8 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   underline(end, "double");
 
   addRow(GAP_PT);
-  const ziel = addRow(LINE_PT, { a: "Zahlungsziel:", b: invoice.zahlungsziel ?? "" });
+  const zielValues = { a: "Zahlungsziel:", b: invoice.zahlungsziel ?? "" };
+  const ziel = addRow(lineHeight(zielValues), zielValues);
   ziel.getCell("a").font = { ...BASE_FONT, bold: true };
 
   // Eine Leerzeile Abstand zum Zahlungsziel; die Zeile selbst höher, sonst
