@@ -128,7 +128,14 @@ with land(name, code) as (
     ('KK SERWIS - NIKODEM KLUCZYK', 'PL'),
     ('STItrans Sp. z.o.o.', 'PL'),
     -- Italien
-    ('TD ITALIA s.r.l.', 'I')
+    ('TD ITALIA s.r.l.', 'I'),
+    -- Nachtrag aus der Kontrollabfrage (Firmen nach "T" in der Liste)
+    ('Transporti PERVAN d.o.o.', 'HR'),
+    ('Transporti TRSTENJACKI', 'HR'),
+    ('Truck Servis vl. Ferdo Podhraski', 'HR'),
+    ('Velický - Nákladná doprava s.r.o.', 'SK'),
+    ('WOEHL & CIE', 'F'),
+    ('ZANA d.o.o.', 'BIH')
 )
 update public.carrier_companies c
    set plz = l.code || '-' || regexp_replace(btrim(c.plz), '^A\s*-\s*', '', 'i')
