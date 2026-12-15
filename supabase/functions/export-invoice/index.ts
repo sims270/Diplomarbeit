@@ -797,6 +797,11 @@ async function prefillInvoice(adminClient: SupabaseClient, invoiceId: string): P
         : firstOrder.loading_address,
     );
 
+    // Firma außerhalb Österreichs: 0 % Ust, auf der Rechnung steht dann der
+    // Reverse-Charge-Hinweis. Ausland erkannt wie beim Land im Empfänger —
+    // am Kürzel vor der PLZ oder an der UID-Nummer (townAndCountry).
+    const foreign = townAndCountry(recipient.town, customer?.uid_nummer ?? null)[1] !== "";
+
     const { error: headerError } = await adminClient
       .from("invoices")
       .update({
@@ -806,7 +811,7 @@ async function prefillInvoice(adminClient: SupabaseClient, invoiceId: string): P
         empfaenger_ort: recipient.town,
         kundennummer: buildKundennummer(customer?.bmd_kto_nr),
         uid_nummer: customer?.uid_nummer ?? "",
-        ust_satz: invoice.ust_satz ?? MWST_SATZ,
+        ust_satz: invoice.ust_satz ?? (foreign ? 0 : MWST_SATZ),
         zahlungsziel: invoice.zahlungsziel ?? zahlungszielText(customer),
         empfaenger_zusatz: template.empfaenger_zusatz,
         nummernzeilen: template.nummernzeilen,
@@ -1389,7 +1394,10 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   // wieder zurückrechnen. Fehlt jeder Preis, bleiben die Zellen leer.
   const totals = computeTotals({ invoice, items });
   const ustSatz = toNumber(invoice.ust_satz);
-  const reverseCharge = ustSatz === 0;
+  // Reverse Charge nur bei einer Firma außerhalb Österreichs (Landzeile im
+  // Empfänger) — eine österreichische Rechnung mit 0 % bekäme sonst einen
+  // falschen Hinweis.
+  const reverseCharge = ustSatz === 0 && country !== "";
   const totalsHeight =
     TOTAL_PT * 2 + LINE_PT + UMLAUT_PT + GAP_PT + (reverseCharge ? LINE_PT + CARRY_ROW_PT : 0);
 
