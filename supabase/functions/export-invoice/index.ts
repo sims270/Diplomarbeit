@@ -151,6 +151,13 @@ interface ItemRow {
   zusatztext: string | null;
   /** Dieselzuschlag in Prozent vom Preis; null = keiner. */
   diesel_prozent: string | number | null;
+  /**
+   * Dieselzuschlag als fester Betrag in Euro, gilt statt des Prozentsatzes;
+   * null = keiner (20261215120000_invoice_item_diesel_amount.sql).
+   */
+  diesel_betrag: string | number | null;
+  /** Kalenderwoche für {kw} im Text des Zuschlags; leer = KW des Ladedatums. */
+  diesel_kw: string | null;
   /** Von Hand eingetragen, für {lieferung} und {cmr} in den Nummernzeilen. */
   lieferung: string | null;
   cmr_nr: string | null;
@@ -160,7 +167,8 @@ interface ItemRow {
 
 const ITEM_COLUMNS =
   "id, order_id, external_order_id, reihenfolge, position_datum, bezeichnung, transportnr, " +
-  "ladestelle, ladedatum, entladestelle, entladedatum, preis, zusatztext, diesel_prozent, lieferung, cmr_nr, " +
+  "ladestelle, ladedatum, entladestelle, entladedatum, preis, zusatztext, diesel_prozent, diesel_betrag, diesel_kw, " +
+  "lieferung, cmr_nr, " +
   "orders(order_nr), " +
   "external_orders(order_nr)";
 
@@ -695,6 +703,89 @@ function stelleText(
   return [...new Set(parts)].join(" / ");
 }
 
+/**
+ * Kürzel nach ISO, wie sie in Adressen getippt werden ("AT-8605"), in der
+ * Schreibweise der Rechnungen ("A-8605") — die Kürzel aus COUNTRY_NAMES.
+ */
+const ISO_TO_PLATE: Record<string, string> = {
+  AT: "A", DE: "D", IT: "I", SI: "SLO", HU: "H", FR: "F", BE: "B",
+  LU: "L", SE: "S", ES: "E", PT: "P", LI: "FL", UK: "GB",
+};
+
+/** PLZ mit Kürzel davor: "D-35683", "AT - 8605". */
+const CODED_PLZ = /\b([A-Za-z]{1,3})\s*-\s*(\d{4,5})\b/g;
+/** PLZ ohne Kürzel, gefolgt vom Ort: "35683 Dillenburg". */
+const BARE_PLZ = /(^|[\s,/])(\d{4,5})(?=\s+\p{L})/gu;
+
+/**
+ * Vor jeder PLZ der Lade- und Entladestelle steht das Land, wie auf den
+ * Rechnungen der Firma ("D-35683 Dillenburg", "A-8605 Kapfenberg"):
+ *
+ *   * Ein vorhandenes Kürzel wird vereinheitlicht: "AT-" → "A-", "DE-" → "D-".
+ *   * Fehlt es, kommt es aus der Firmenliste (site_companies): eine Firma
+ *     mit derselben PLZ, deren PLZ dort ein Kürzel hat — seit
+ *     20261119230000_fix_foreign_postcodes.sql auch bei ausländischen
+ *     Kunden. Eine vierstellige PLZ ohne Kürzel ist dort österreichisch,
+ *     wie formatCompanyAddress sie schreibt ("A-").
+ *   * Aus der PLZ allein wird das Land nicht geraten ("35683" könnte auch
+ *     Italien sein). Findet sich nichts Eindeutiges, bleibt die PLZ, wie sie
+ *     ist — der Chef kann sie im Formular ergänzen.
+ */
+async function addCountryCodes(adminClient: SupabaseClient, texts: string[]): Promise<string[]> {
+  const normalized = texts.map((text) =>
+    text.replace(CODED_PLZ, (_match, code: string, plz: string) => {
+      const upper = code.toUpperCase();
+      return `${ISO_TO_PLATE[upper] ?? upper}-${plz}`;
+    })
+  );
+
+  const bare = [...new Set(normalized.flatMap((text) => [...text.matchAll(BARE_PLZ)].map((m) => m[2])))];
+  if (bare.length === 0) return normalized;
+
+  const codes = new Map<string, string>();
+  await Promise.all(bare.map(async (plz) => {
+    const { data, error } = await adminClient
+      .from("site_companies")
+      .select("plz")
+      .like("plz", `%${plz}`)
+      .limit(50);
+    if (error) {
+      console.warn("[export-invoice] Länderkürzel nicht lesbar:", error.message);
+      return;
+    }
+    const found = new Set<string>();
+    for (const row of (data ?? []) as { plz: string | null }[]) {
+      const match = (row.plz ?? "").trim().match(/^(?:([A-Za-z]{1,3})\s*-\s*)?(\d{4,5})$/);
+      if (!match || match[2] !== plz) continue;
+      if (match[1]) found.add(ISO_TO_PLATE[match[1].toUpperCase()] ?? match[1].toUpperCase());
+      else if (plz.length === 4) found.add("A");
+    }
+    // Nur ein eindeutiges Land: Dieselbe PLZ in zwei Ländern wäre geraten.
+    if (found.size === 1) codes.set(plz, [...found][0]);
+  }));
+
+  return normalized.map((text) =>
+    text.replace(BARE_PLZ, (match, before: string, plz: string) =>
+      codes.has(plz) ? `${before}${codes.get(plz)}-${plz}` : match
+    )
+  );
+}
+
+/** itemPrefill, dazu das Land vor jeder PLZ der Lade- und Entladestelle. */
+async function itemPrefillWithCountries(
+  adminClient: SupabaseClient,
+  order: OrderRow,
+  preis: string | number | null,
+  template: InvoiceTemplate,
+) {
+  const prefill = itemPrefill(order, preis, template);
+  const [ladestelle, entladestelle] = await addCountryCodes(adminClient, [
+    prefill.ladestelle,
+    prefill.entladestelle,
+  ]);
+  return { ...prefill, ladestelle, entladestelle };
+}
+
 function itemPrefill(
   order: OrderRow,
   preis: string | number | null,
@@ -778,7 +869,7 @@ async function prefillInvoice(adminClient: SupabaseClient, invoiceId: string): P
     if (!order) continue;
     const { error: itemError } = await adminClient
       .from("invoice_items")
-      .update(itemPrefill(order, prices.get(item.order_id) ?? null, template))
+      .update(await itemPrefillWithCountries(adminClient, order, prices.get(item.order_id) ?? null, template))
       .eq("id", item.id);
     if (itemError) throw dbFailure(itemError);
   }
@@ -938,6 +1029,9 @@ async function handleAddItems(
   const template = await templateFor(adminClient, invoice.empfaenger_name ?? "");
 
   const start = items.reduce((max, item) => Math.max(max, item.reihenfolge), 0);
+  const prefills = await Promise.all(
+    orders.map((order) => itemPrefillWithCountries(adminClient, order, null, template)),
+  );
   const { error } = await adminClient.from("invoice_items").insert(
     orders.map((order, index) => ({
       invoice_id: invoiceId,
@@ -945,7 +1039,7 @@ async function handleAddItems(
       order_id: order.external ? null : order.id,
       external_order_id: order.external ? order.id : null,
       reihenfolge: start + index + 1,
-      ...itemPrefill(order, null, template),
+      ...prefills[index],
     })),
   );
 
@@ -984,22 +1078,26 @@ async function handleRemoveItem(
 }
 
 /**
- * Dieselzuschlag einer Position in Euro: Preis mal Prozentsatz, auf Cent
- * gerundet. null, wenn es keinen Zuschlag (oder keinen Preis) gibt. Gleiche
- * Rechnung wie dieselAmount in lib/invoiceTotals.ts.
+ * Dieselzuschlag einer Position in Euro. Ein von Hand eingetragener Betrag
+ * gilt (z. B. Isabellenhütte), sonst Preis mal Prozentsatz, auf Cent
+ * gerundet. null, wenn es keinen Zuschlag gibt. Gleiche Rechnung wie
+ * dieselAmount in lib/invoiceTotals.ts.
  */
 function dieselAmount(item: ItemRow): number | null {
+  const betrag = toNumber(item.diesel_betrag);
+  if (betrag !== null) return betrag === 0 ? null : roundCents(betrag);
   const preis = toNumber(item.preis);
   const prozent = toNumber(item.diesel_prozent);
   if (preis === null || prozent === null || prozent === 0) return null;
   return roundCents((preis * prozent) / 100);
 }
 
-/** Was eine Position kostet: Preis plus Dieselzuschlag; null ohne Preis. */
+/** Was eine Position kostet: Preis plus Dieselzuschlag; null ohne beides. */
 function positionTotal(item: ItemRow): number | null {
   const preis = toNumber(item.preis);
-  if (preis === null) return null;
-  return roundCents(preis + (dieselAmount(item) ?? 0));
+  const diesel = dieselAmount(item);
+  if (preis === null && diesel === null) return null;
+  return roundCents((preis ?? 0) + (diesel ?? 0));
 }
 
 /** Kalenderwoche nach ISO 8601 ("47") zu 'YYYY-MM-DD'; leer ohne Datum. */
@@ -1015,10 +1113,61 @@ function isoWeek(isoDate: string | null): string {
 }
 
 /** Zeile über dem Dieselzuschlag: "Dieselzuschlag 7 %", "11 % Dieselzuschlag", "Dieselzuschlag KW 47". */
-function dieselLabel(template: string | null, prozent: number, item: ItemRow): string {
-  return ((template ?? "").trim() || DEFAULT_TEMPLATE.diesel_text)
-    .replaceAll("{prozent}", String(prozent).replace(".", ","))
-    .replaceAll("{kw}", isoWeek(item.ladedatum ?? item.position_datum));
+function dieselLabel(template: string | null, prozent: number | null, item: ItemRow): string {
+  let label = (template ?? "").trim() || DEFAULT_TEMPLATE.diesel_text;
+  // Fester Betrag statt Prozent: Aus "Dieselzuschlag {prozent} %" wird
+  // "Dieselzuschlag", nicht "Dieselzuschlag  %".
+  label = prozent === null
+    ? label.replace(/\s*\{prozent\}\s*%?\s*/g, " ").replace(/\s+/g, " ").trim()
+    : label.replaceAll("{prozent}", String(prozent).replace(".", ","));
+  // Die KW des Zuschlags trägt der Chef ein, wenn sie nicht die der Ladung ist.
+  const kw = (item.diesel_kw ?? "").trim() || isoWeek(item.ladedatum ?? item.position_datum);
+  return label.replaceAll("{kw}", kw);
+}
+
+/**
+ * Fett ist breiter als die Breiten in ARIAL_WIDTHS (normal) — rund 10 %.
+ * Bezeichnung und Nummernzeilen stehen fett, die übrigen Zeilen passen
+ * damit erst recht.
+ */
+const BOLD_FACTOR = 1.1;
+
+/**
+ * Platz für Text ab Spalte B bis vor die Spalte "Preis" (B bis E, rund
+ * 108 mm = 305 pt). Etwas weniger, weil Excel Spalten schmaler druckt, als
+ * es sie anzeigt.
+ */
+const TEXT_MAX_PT = 285;
+
+/**
+ * Bricht einen Text an Leerzeichen in Zeilen, die vor "Preis" enden — sonst
+ * läuft eine lange Bezeichnung über den Betrag hinaus. Ein einzelnes Wort,
+ * das allein zu lang ist, wird hart getrennt.
+ */
+function boldWidthPt(text: string): number {
+  return arialWidthPt(text) * BOLD_FACTOR;
+}
+
+function wrapText(text: string, maxPt = TEXT_MAX_PT): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const candidate = line ? `${line} ${word}` : word;
+    if (boldWidthPt(candidate) <= maxPt) {
+      line = candidate;
+      continue;
+    }
+    if (line) lines.push(line);
+    line = word;
+    while (boldWidthPt(line) > maxPt) {
+      let cut = line.length - 1;
+      while (cut > 1 && boldWidthPt(line.slice(0, cut)) > maxPt) cut--;
+      lines.push(line.slice(0, cut));
+      line = line.slice(cut);
+    }
+  }
+  if (line) lines.push(line);
+  return lines.length > 0 ? lines : [""];
 }
 
 /**
@@ -1320,19 +1469,26 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
       });
     };
 
-    push({ a: toExcelDate(item.position_datum), b: item.bezeichnung ?? "" }, (row) => {
-      row.getCell("a").numFmt = "dd.mm.yyyy";
-      // Excel stellt ein Datum sonst rechtsbündig; es gehört unter "Datum".
-      row.getCell("a").alignment = { horizontal: "left" };
+    const bold = (row: ReturnType<typeof addRow>) => {
       row.getCell("b").font = { ...BASE_FONT, bold: true };
+    };
+
+    // Eine lange Bezeichnung bricht vor "Preis" um; das Datum steht nur in
+    // der ersten Zeile.
+    wrapText(item.bezeichnung ?? "").forEach((text, i) => {
+      if (i > 0) return push({ b: text }, bold);
+      push({ a: toExcelDate(item.position_datum), b: text }, (row) => {
+        row.getCell("a").numFmt = "dd.mm.yyyy";
+        // Excel stellt ein Datum sonst rechtsbündig; es gehört unter "Datum".
+        row.getCell("a").alignment = { horizontal: "left" };
+        bold(row);
+      });
     });
 
     // Nummernzeilen nach der Vorlage des Kunden; ohne Vorlage nur die
     // Transportnummer, so wie sie im Auftrag steht.
     for (const line of nummernLines(invoice.nummernzeilen, item)) {
-      push({ b: line }, (row) => {
-        row.getCell("b").font = { ...BASE_FONT, bold: true };
-      });
+      for (const text of wrapText(line)) push({ b: text }, bold);
     }
 
     const ladeDatum = toGermanDate(item.ladedatum);
@@ -1345,17 +1501,18 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
     push({ c: entlade2 });
 
     const zusatz = (item.zusatztext ?? "").trim();
-    if (zusatz) push({ b: zusatz });
+    if (zusatz) for (const text of wrapText(zusatz)) push({ b: text });
 
     const pauschal = (invoice.pauschal_text ?? "").trim() || DEFAULT_TEMPLATE.pauschal_text;
     push({ b: pauschal }, (row) => money(row, toNumber(item.preis)));
 
     // Wie auf den Rechnungen der Firma zwei Zeilen: der Zuschlag als Text,
     // darunter "pauschal" mit dem Betrag.
+    // Ein fester Betrag gilt ohne Prozentsatz (dieselAmount).
     const diesel = dieselAmount(item);
-    const prozent = toNumber(item.diesel_prozent);
-    if (diesel !== null && prozent !== null) {
-      push({ b: dieselLabel(invoice.diesel_text, prozent, item) });
+    if (diesel !== null) {
+      const prozent = toNumber(item.diesel_betrag) === null ? toNumber(item.diesel_prozent) : null;
+      for (const text of wrapText(dieselLabel(invoice.diesel_text, prozent, item))) push({ b: text });
       push({ b: "pauschal" }, (row) => money(row, diesel));
     }
 

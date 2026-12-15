@@ -408,7 +408,9 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
   const manualTotal = (value: string | null) => (value === null ? null : parseAmount(value));
   const totals = computeInvoiceTotals(
     // Je Position Preis plus Dieselzuschlag — wie auf der gedruckten Rechnung.
-    items.map((item) => positionTotal(parseAmount(item.preis), parseAmount(item.dieselProzent))),
+    items.map((item) =>
+      positionTotal(parseAmount(item.preis), parseAmount(item.dieselProzent), parseAmount(item.dieselBetrag))
+    ),
     parseAmount(header.ustSatz),
     {
       netto: manualTotal(header.nettoBetrag),
@@ -608,17 +610,51 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
             value={item.zusatztext}
             onChangeText={setItem(index, 'zusatztext')}
           />
-          <TextInput
-            placeholderTextColor={c.placeholder}
-            keyboardAppearance={scheme}
-            style={styles.input}
-            placeholder={t('chefInvoice', 'dieselProzentLabel')}
-            value={item.dieselProzent}
-            onChangeText={setItem(index, 'dieselProzent')}
-            keyboardType="decimal-pad"
-          />
+          {/* Prozent vom Preis oder ein fester Betrag (z. B. Isabellenhütte) —
+              steht ein Betrag drin, gilt der. */}
+          <View style={styles.timeRow}>
+            <View style={styles.timeInput}>
+              <TextInput
+                placeholderTextColor={c.placeholder}
+                keyboardAppearance={scheme}
+                style={styles.input}
+                placeholder={t('chefInvoice', 'dieselProzentLabel')}
+                value={item.dieselProzent}
+                onChangeText={setItem(index, 'dieselProzent')}
+                keyboardType="decimal-pad"
+              />
+            </View>
+            <View style={styles.timeInput}>
+              <TextInput
+                placeholderTextColor={c.placeholder}
+                keyboardAppearance={scheme}
+                style={styles.input}
+                placeholder={t('chefInvoice', 'dieselBetragLabel')}
+                value={item.dieselBetrag}
+                onChangeText={setItem(index, 'dieselBetrag')}
+                keyboardType="decimal-pad"
+              />
+            </View>
+          </View>
+          {/* Nur wenn der Text des Zuschlags eine KW enthält: Die Woche des
+              Dieselzuschlags ist nicht immer die der Ladung. */}
+          {header.dieselText.includes('{kw}') || item.dieselKw ? (
+            <TextInput
+              placeholderTextColor={c.placeholder}
+              keyboardAppearance={scheme}
+              style={styles.input}
+              placeholder={t('chefInvoice', 'dieselKwLabel')}
+              value={item.dieselKw}
+              onChangeText={setItem(index, 'dieselKw')}
+              keyboardType="number-pad"
+            />
+          ) : null}
           {(() => {
-            const diesel = dieselAmount(parseAmount(item.preis), parseAmount(item.dieselProzent));
+            const diesel = dieselAmount(
+              parseAmount(item.preis),
+              parseAmount(item.dieselProzent),
+              parseAmount(item.dieselBetrag)
+            );
             return diesel === null ? null : (
               <Text style={styles.dieselHint}>
                 {t('chefInvoice', 'dieselHint').replace('{amount}', formatAmount(diesel))}

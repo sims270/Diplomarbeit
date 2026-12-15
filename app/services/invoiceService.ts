@@ -75,6 +75,10 @@ export interface InvoiceItem {
   zusatztext: string;
   /** Dieselzuschlag in Prozent vom Preis, z. B. "7"; leer = keiner. */
   dieselProzent: string;
+  /** Dieselzuschlag als fester Betrag in Euro, gilt statt des Prozentsatzes; leer = keiner. */
+  dieselBetrag: string;
+  /** Kalenderwoche des Dieselzuschlags für {kw}; leer = KW des Ladedatums. */
+  dieselKw: string;
   /** Von Hand eingetragen, steht über {lieferung} in den Nummernzeilen. */
   lieferung: string;
   /** Von Hand eingetragen, steht über {cmr} in den Nummernzeilen. */
@@ -164,6 +168,8 @@ function toInvoice(response: InvoiceResponse): Invoice | null {
       preis: text(item.preis),
       zusatztext: text(item.zusatztext),
       dieselProzent: text(item.diesel_prozent).replace('.', ','),
+      dieselBetrag: text(item.diesel_betrag).replace('.', ','),
+      dieselKw: text(item.diesel_kw),
       lieferung: text(item.lieferung),
       cmrNr: text(item.cmr_nr),
     })),
@@ -400,7 +406,7 @@ export async function getInvoiceSummaries(): Promise<InvoiceSummary[]> {
     fetchAll<Row>((from, to) =>
       supabase
         .from('invoice_items')
-        .select('invoice_id, order_id, external_order_id, preis, diesel_prozent, reihenfolge')
+        .select('invoice_id, order_id, external_order_id, preis, diesel_prozent, diesel_betrag, reihenfolge')
         .order('reihenfolge')
         .order('id')
         .range(from, to)
@@ -424,7 +430,9 @@ export async function getInvoiceSummaries(): Promise<InvoiceSummary[]> {
       // Dieselbe Rechnung wie im Formular und im Export: ein eingetragener
       // Betrag gilt, sonst aus den Preisen und dem Ust-Satz.
       const totals = computeInvoiceTotals(
-        invoiceItems.map((item) => positionTotal(toNumber(item.preis), toNumber(item.diesel_prozent))),
+        invoiceItems.map((item) =>
+          positionTotal(toNumber(item.preis), toNumber(item.diesel_prozent), toNumber(item.diesel_betrag))
+        ),
         toNumber(row.ust_satz),
         {
           netto: toNumber(row.netto_betrag),
@@ -496,6 +504,8 @@ export async function saveInvoice(invoice: Invoice): Promise<void> {
       preis: parseAmount(item.preis),
       zusatztext: item.zusatztext.trim(),
       diesel_prozent: item.dieselProzent.trim() ? parseAmount(item.dieselProzent) : null,
+      diesel_betrag: item.dieselBetrag.trim() ? parseAmount(item.dieselBetrag) : null,
+      diesel_kw: item.dieselKw.trim(),
       lieferung: item.lieferung.trim(),
       cmr_nr: item.cmrNr.trim(),
     })),

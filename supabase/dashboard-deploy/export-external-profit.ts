@@ -123,6 +123,8 @@ interface InvoiceItemRow {
   preis: string | number | null;
   /** Dieselzuschlag in Prozent vom Preis (20261119210000_invoice_item_extras.sql). */
   diesel_prozent: string | number | null;
+  /** Fester Betrag in Euro, gilt statt des Prozentsatzes (20261215120000_invoice_item_diesel_amount.sql). */
+  diesel_betrag: string | number | null;
 }
 
 interface ProfitRow {
@@ -412,7 +414,7 @@ Deno.serve(async (req) => {
       fetchAll<InvoiceItemRow>((from, to) =>
         adminClient
           .from("invoice_items")
-          .select("external_order_id, preis, diesel_prozent")
+          .select("external_order_id, preis, diesel_prozent, diesel_betrag")
           .not("external_order_id", "is", null)
           .order("external_order_id")
           .range(from, to)
@@ -422,14 +424,17 @@ Deno.serve(async (req) => {
     // Der Preis der Rechnung gilt vor dem am Auftrag: Dort hat ihn der Chef
     // zuletzt bearbeitet. Der Dieselzuschlag ist Einnahme wie der Preis und
     // zählt zum Gewinn — gleich gerechnet wie auf der Rechnung
-    // (export-invoice: Preis mal Prozent, auf Cent gerundet).
+    // (export-invoice: fester Betrag, sonst Preis mal Prozent, auf Cent gerundet).
     const invoicePrices = new Map<string, number>();
     for (const item of invoiceItems) {
       const price = toNumberOrNull(item.preis);
-      if (price === null) continue;
+      const betrag = toNumberOrNull(item.diesel_betrag);
+      if (price === null && betrag === null) continue;
       const prozent = toNumberOrNull(item.diesel_prozent);
-      const diesel = prozent ? roundCents((price * prozent) / 100) : 0;
-      invoicePrices.set(item.external_order_id, roundCents(price + diesel));
+      const diesel = betrag !== null
+        ? roundCents(betrag)
+        : price !== null && prozent ? roundCents((price * prozent) / 100) : 0;
+      invoicePrices.set(item.external_order_id, roundCents((price ?? 0) + diesel));
     }
 
     const months = buildMonths(orders, invoicePrices);

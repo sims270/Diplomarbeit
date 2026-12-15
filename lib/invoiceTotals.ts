@@ -23,19 +23,31 @@ function roundCents(value: number): number {
 }
 
 /**
- * Dieselzuschlag einer Position in Euro: Preis mal Prozentsatz, auf Cent
- * gerundet (20261119210000_invoice_item_extras.sql). null ohne Zuschlag oder
- * ohne Preis. Dieselbe Rechnung wie dieselAmount in der Edge Function.
+ * Dieselzuschlag einer Position in Euro. Ein von Hand eingetragener Betrag
+ * gilt (20261215120000_invoice_item_diesel_amount.sql, z. B. Isabellenhütte),
+ * sonst Preis mal Prozentsatz, auf Cent gerundet
+ * (20261119210000_invoice_item_extras.sql). null ohne Zuschlag. Dieselbe
+ * Rechnung wie dieselAmount in der Edge Function.
  */
-export function dieselAmount(preis: number | null, prozent: number | null): number | null {
+export function dieselAmount(
+  preis: number | null,
+  prozent: number | null,
+  betrag: number | null = null
+): number | null {
+  if (betrag !== null) return betrag === 0 ? null : roundCents(betrag);
   if (preis === null || prozent === null || prozent === 0) return null;
   return roundCents((preis * prozent) / 100);
 }
 
-/** Was eine Position kostet: Preis plus Dieselzuschlag; null ohne Preis. */
-export function positionTotal(preis: number | null, prozent: number | null): number | null {
-  if (preis === null) return null;
-  return roundCents(preis + (dieselAmount(preis, prozent) ?? 0));
+/** Was eine Position kostet: Preis plus Dieselzuschlag; null ohne beides. */
+export function positionTotal(
+  preis: number | null,
+  prozent: number | null,
+  betrag: number | null = null
+): number | null {
+  const diesel = dieselAmount(preis, prozent, betrag);
+  if (preis === null && diesel === null) return null;
+  return roundCents((preis ?? 0) + (diesel ?? 0));
 }
 
 /**
