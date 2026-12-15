@@ -1372,10 +1372,11 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
 
   /** Seite voll: Übertrag unten, Umbruch, Kopf und Übertrag auf der neuen Seite. */
   function newPage(carried: number) {
+    // Strich direkt unter dem letzten Betrag der Seite, wie auf den
+    // Rechnungen der Firma — nicht mit Abstand über dem Übertrag.
+    if (lastPriceRow) underline(lastPriceRow, "thin");
     addRow(GAP_PT);
     const carry = writeCarry(carried);
-    // Nur der Strich über dem Betrag; darunter keiner.
-    carry.getCell("f").border = { top: { style: "thin" } };
     carry.addPageBreak();
     writeHeader();
     writeCarry(carried);
@@ -1473,13 +1474,15 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   const totals = computeTotals({ invoice, items });
   const ustSatz = toNumber(invoice.ust_satz);
   const reverseCharge = ustSatz === 0;
-  const totalsHeight = TOTAL_PT * 2 + LINE_PT * (reverseCharge ? 3 : 2) + GAP_PT;
+  const totalsHeight =
+    TOTAL_PT * 2 + LINE_PT * 2 + GAP_PT + (reverseCharge ? LINE_PT + CARRY_ROW_PT : 0);
 
   if (used + totalsHeight > PAGE_PT) newPage(carried);
 
+  // Nur die Beschriftung fett, der Betrag nicht (anders als beim Endbetrag).
   const netto = addRow(TOTAL_PT, { a: "Nettobetrag gesamt:" });
-  netto.font = { ...BASE_FONT, bold: true };
   money(netto, totals.netto);
+  netto.getCell("a").font = { ...BASE_FONT, bold: true };
 
   // "0 % Ust von EUR      4.704,11" — der Satz ist im Formular änderbar,
   // numeric kommt als "20.00" an.
@@ -1502,7 +1505,12 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   const ziel = addRow(LINE_PT, { a: "Zahlungsziel:", b: invoice.zahlungsziel ?? "" });
   ziel.getCell("a").font = { ...BASE_FONT, bold: true };
 
-  if (reverseCharge) addRow(LINE_PT, { a: REVERSE_CHARGE_TEXT });
+  // Eine Leerzeile Abstand zum Zahlungsziel; die Zeile selbst höher, sonst
+  // schneidet Excel die Punkte vom Ö in "Österreich" ab.
+  if (reverseCharge) {
+    addRow(LINE_PT);
+    addRow(CARRY_ROW_PT, { a: REVERSE_CHARGE_TEXT });
+  }
 
   return await workbook.xlsx.writeBuffer();
 }
