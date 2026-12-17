@@ -7,12 +7,17 @@ import {
   getSiteCompanies,
   type SiteCompany,
 } from '@/app/services/siteCompanyService';
-import { addUnloadingCompanyIfNew, getUnloadingCompanies } from '@/app/services/unloadingCompanyService';
+import {
+  addUnloadingCompanyIfNew,
+  getUnloadingSites,
+  type UnloadingSite,
+} from '@/app/services/unloadingCompanyService';
 import { CreditNoteCheckbox } from '@/components/CreditNoteCheckbox';
 import { PalletExchangeCheckbox } from '@/components/PalletExchangeCheckbox';
 import { DateRangeField } from '@/components/DateRangeField';
 import { ExtraStopsEditor } from '@/components/ExtraStopsEditor';
 import { NewCompanyModal } from '@/components/NewCompanyModal';
+import { UnloadingSiteHeader } from '@/components/UnloadingSiteHeader';
 import { TimeField } from '@/components/TimeField';
 import { BlurSurface } from '@/components/fluid/BlurSurface';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
@@ -42,8 +47,10 @@ interface PickerOption {
   value: string;
   /** Was in der Liste steht. */
   label: string;
-  /** Nur bei Ladestellen gefüllt — unterscheidet die Standorte einer Firma. */
+  /** Bei Lade- und Entladestellen gefüllt — unterscheidet die Standorte einer Firma. */
   address: string;
+  /** Entladestelle, die schon mit der gewählten Ladefirma gefahren wurde. */
+  suggested?: boolean;
   /** Nur bei Kunden: schickt Gutschrift statt Rechnung. */
   creditNote?: boolean;
 }
@@ -117,7 +124,8 @@ export function OwnOrderForm({
   const [form, setForm] = useState<OrderFields>({ ...emptyFields, ...initialValues });
   const [price, setPrice] = useState(initialPrice);
   const [siteCompanies, setSiteCompanies] = useState<SiteCompany[]>([]);
-  const [unloadingCompanies, setUnloadingCompanies] = useState<string[]>([]);
+  // Entladestellen samt Adresse, die zur Ladefirma passenden zuerst.
+  const [unloadingSites, setUnloadingSites] = useState<UnloadingSite[]>([]);
   const [activePicker, setActivePicker] = useState<PickerField | null>(null);
   const [companySearch, setCompanySearch] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -166,7 +174,6 @@ export function OwnOrderForm({
 
   useEffect(() => {
     getSiteCompanies().then(setSiteCompanies);
-    getUnloadingCompanies().then(setUnloadingCompanies);
   }, []);
 
   const set = (field: keyof OrderFields) => (value: string) =>
@@ -180,7 +187,8 @@ export function OwnOrderForm({
 
   // Ladung und Entladung ziehen aus zwei getrennten Listen: an der
   // Ladestelle die importierten Kundenfirmen samt Adresse, an der
-  // Entladestelle die selbst gewachsene Liste ohne Adresse.
+  // Entladestelle die Standorte aus den bisherigen Aufträgen samt Adresse,
+  // die zur Ladefirma passenden zuerst (getUnloadingSites).
   //
   // An der Ladestelle ist ein Eintrag ein Standort, keine Firma: Dieselbe
   // Firma steht mehrfach in der Liste, wenn sie mehrere Werke hat. Deshalb
@@ -206,15 +214,23 @@ export function OwnOrderForm({
           address: c.address,
           creditNote: c.sendsCreditNote,
         }))
-      : unloadingCompanies.map((name) => ({ value: name, label: name, address: '' }));
+      : unloadingSites.map((site) => ({
+          value: site.name,
+          label: site.name,
+          address: site.address,
+          suggested: site.suggested,
+        }));
 
   // Gesucht wird nur in der langen Ladestellen-Liste, und zwar überall in
   // Name und Adresse — ein eingetippter Teil genügt, der Anfang muss es
   // nicht sein. Die Adresse zählt mit, damit sich der richtige Standort
   // über den Ort finden lässt.
+  // Auch bei der Entladung: Die Liste wächst mit jedem Auftrag und hat
+  // jetzt je Standort eine Zeile.
+  const isSearchablePicker = isLoadingPicker || activePicker === 'unloadingCompany';
   const query = companySearch.trim().toLowerCase();
   const visibleCompanies =
-    isLoadingPicker && query
+    isSearchablePicker && query
       ? pickerCompanies.filter((option) =>
           formatSiteCompany({ name: option.label, address: option.address })
             .toLowerCase()
@@ -225,20 +241,29 @@ export function OwnOrderForm({
   const openPicker = (field: PickerField) => {
     setCompanySearch('');
     setActivePicker(field);
+    // Jedes Mal neu: Die Vorschläge hängen an der gerade eingetragenen
+    // Ladefirma.
+    if (field === 'unloadingCompany') {
+      getUnloadingSites(form.loadingCompany).then(setUnloadingSites);
+    }
   };
 
   // Mit einem Ladestellen-Standort kommt gleich seine Adresse ins Formular.
   // Sie steckt im gewählten Eintrag selbst — nachschlagen über den Namen
   // ginge hier fehl, denn bei mehreren Werken derselben Firma träfe man
   // irgendeines davon. Ist keine Adresse hinterlegt, bleibt stehen, was
-  // schon im Feld steht, statt es zu leeren. Die Entladeadresse wird immer
-  // von Hand eingetragen.
+  // schon im Feld steht, statt es zu leeren. Dasselbe gilt an der
+  // Entladestelle.
   const pickCompany = (option: PickerOption) => {
     const field = activePicker as PickerField;
     setForm((prev) => {
       const next = { ...prev, [field]: option.value };
       if (option.address && field === 'loadingCompany') {
         next.loadingAddress = option.address;
+      }
+      // Die Entladeadresse kommt aus dem letzten Auftrag zu diesem Standort.
+      if (option.address && field === 'unloadingCompany') {
+        next.unloadingAddress = option.address;
       }
       // Beim Auftraggeber immer übernehmen, auch leer: Die Anschrift gehört
       // zum gewählten Eintrag, eine vom vorigen darf nicht stehen bleiben.
@@ -549,12 +574,16 @@ export function OwnOrderForm({
                 <MaterialIcons name="close" style={styles.closeButton} />
               </FluidPressable>
             </View>
-            {isLoadingPicker && (
+            {isSearchablePicker && (
               <TextInput
                 placeholderTextColor={c.placeholder}
                 keyboardAppearance={scheme}
                 style={styles.input}
-                placeholder={t('chefOwnOrder', 'companySearchPlaceholder')}
+                placeholder={
+                  activePicker === 'unloadingCompany'
+                    ? t('unloadingSites', 'searchPlaceholder')
+                    : t('chefOwnOrder', 'companySearchPlaceholder')
+                }
                 value={companySearch}
                 onChangeText={setCompanySearch}
                 autoFocus
@@ -599,13 +628,20 @@ export function OwnOrderForm({
                 data={visibleCompanies}
                 keyExtractor={(item) => `${item.value}|${item.address}`}
                 keyboardShouldPersistTaps="handled"
-                renderItem={({ item }) => (
-                  <FluidPressable style={styles.vehicleOption} onPress={() => pickCompany(item)}>
-                    <Text style={styles.vehicleOptionText}>{item.label}</Text>
-                    {!!item.address && (
-                      <Text style={styles.vehicleOptionAddress}>{item.address}</Text>
-                    )}
-                  </FluidPressable>
+                renderItem={({ item, index }) => (
+                  <>
+                    <UnloadingSiteHeader
+                      items={visibleCompanies}
+                      index={index}
+                      loadingCompany={form.loadingCompany}
+                    />
+                    <FluidPressable style={styles.vehicleOption} onPress={() => pickCompany(item)}>
+                      <Text style={styles.vehicleOptionText}>{item.label}</Text>
+                      {!!item.address && (
+                        <Text style={styles.vehicleOptionAddress}>{item.address}</Text>
+                      )}
+                    </FluidPressable>
+                  </>
                 )}
               />
             )}

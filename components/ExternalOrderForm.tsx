@@ -12,7 +12,12 @@ import {
   getSiteCompanies,
   type SiteCompany,
 } from '@/app/services/siteCompanyService';
-import { addUnloadingCompanyIfNew, getUnloadingCompanies } from '@/app/services/unloadingCompanyService';
+import {
+  addUnloadingCompanyIfNew,
+  getUnloadingSites,
+  type UnloadingSite,
+} from '@/app/services/unloadingCompanyService';
+import { UnloadingSiteHeader } from '@/components/UnloadingSiteHeader';
 import { CreditNoteCheckbox } from '@/components/CreditNoteCheckbox';
 import { PalletExchangeCheckbox } from '@/components/PalletExchangeCheckbox';
 import { DateRangeField } from '@/components/DateRangeField';
@@ -145,7 +150,8 @@ export function ExternalOrderForm({
   });
   const [carrierCompanies, setCarrierCompanies] = useState<CarrierCompany[]>([]);
   const [siteCompanies, setSiteCompanies] = useState<SiteCompany[]>([]);
-  const [unloadingCompanies, setUnloadingCompanies] = useState<string[]>([]);
+  // Entladestellen samt Adresse, die zur Ladefirma passenden zuerst.
+  const [unloadingSites, setUnloadingSites] = useState<UnloadingSite[]>([]);
   const [activePicker, setActivePicker] = useState<PickerField | null>(null);
   const [companySearch, setCompanySearch] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -208,7 +214,6 @@ export function ExternalOrderForm({
   useEffect(() => {
     getCarrierCompanies().then(setCarrierCompanies);
     getSiteCompanies().then(setSiteCompanies);
-    getUnloadingCompanies().then(setUnloadingCompanies);
   }, []);
 
   const set = (field: keyof ExternalOrderFields) => (value: string) =>
@@ -222,7 +227,8 @@ export function ExternalOrderForm({
 
   // Ladung und Entladung ziehen aus zwei getrennten Listen: an der
   // Ladestelle die importierten Kundenfirmen samt Adresse, an der
-  // Entladestelle die selbst gewachsene Liste ohne Adresse.
+  // Entladestelle die Standorte aus den bisherigen Aufträgen samt Adresse,
+  // die zur Ladefirma passenden zuerst (getUnloadingSites).
   //
   // An der Ladestelle ist ein Eintrag ein Standort, keine Firma: Dieselbe
   // Firma steht mehrfach in der Liste, wenn sie mehrere Werke hat. Deshalb
@@ -232,7 +238,7 @@ export function ExternalOrderForm({
   const toOptions = (values: string[]): SiteCompany[] =>
     values.map((name) => ({ name, address: '' }));
 
-  const pickerOptions: SiteCompany[] =
+  const pickerOptions: (SiteCompany & { suggested?: boolean })[] =
     activePicker === 'vehicleType'
       ? toOptions(VEHICLE_TYPE_OPTIONS)
       : activePicker === 'paymentTerms'
@@ -240,7 +246,7 @@ export function ExternalOrderForm({
         : activePicker === 'recipientCompany'
           ? carrierCompanies
           : activePicker === 'unloadingCompany'
-            ? toOptions(unloadingCompanies)
+            ? unloadingSites
             : siteCompanies;
   const pickerTitle =
     activePicker === 'vehicleType'
@@ -254,12 +260,14 @@ export function ExternalOrderForm({
   // und Frächter. Gesucht wird überall in Name und Adresse: Ein
   // eingetippter Teil genügt, der Anfang muss es nicht sein, und über den
   // Ort findet sich der richtige Standort. Bei Transportmittel,
-  // Zahlungskonditionen und Entladefirmen bleibt die Suche aus: Die Listen
-  // sind kurz genug, ein Suchfeld wäre dort nur im Weg.
+  // Zahlungskonditionen bleibt die Suche aus: Die Listen sind kurz, ein
+  // Suchfeld wäre dort nur im Weg. Die Entladestellen wachsen mit jedem
+  // Auftrag, dort gibt es sie.
   // Der Auftraggeber kommt aus derselben Kundenliste wie die Ladestelle
   // (siehe pickerOptions: alles, was kein anderer Picker ist, ist siteCompanies).
   const isSearchablePicker =
     activePicker === 'loadingCompany' ||
+    activePicker === 'unloadingCompany' ||
     activePicker === 'recipientCompany' ||
     activePicker === 'clientCompany';
   const query = companySearch.trim().toLowerCase();
@@ -273,14 +281,19 @@ export function ExternalOrderForm({
   const openPicker = (field: PickerField) => {
     setCompanySearch('');
     setActivePicker(field);
+    // Jedes Mal neu: Die Vorschläge hängen an der gerade eingetragenen
+    // Ladefirma.
+    if (field === 'unloadingCompany') {
+      getUnloadingSites(form.loadingCompany).then(setUnloadingSites);
+    }
   };
 
   // Mit einem Ladestellen-Standort kommt gleich seine Adresse ins Formular.
   // Sie steckt im gewählten Eintrag selbst — nachschlagen über den Namen
   // ginge hier fehl, denn bei mehreren Werken derselben Firma träfe man
   // irgendeines davon. Ist keine Adresse hinterlegt, bleibt stehen, was
-  // schon im Feld steht, statt es zu leeren. Die Entladeadresse wird immer
-  // von Hand eingetragen.
+  // schon im Feld steht, statt es zu leeren. Dasselbe gilt an der
+  // Entladestelle.
   const pickOption = (option: SiteCompany) => {
     const field = activePicker as PickerField;
     setForm((prev) => {
@@ -290,6 +303,8 @@ export function ExternalOrderForm({
         // Die hinterlegte Geschäftsanschrift des Frächters geht direkt ins
         // Adressfeld, das auf dem Transportauftrag unter "An Firma" steht.
         if (field === 'loadingCompany') next.loadingAddress = option.address;
+        // Die Entladeadresse kommt aus dem letzten Auftrag zu diesem Standort.
+        if (field === 'unloadingCompany') next.unloadingAddress = option.address;
         if (field === 'recipientCompany') next.recipientAddress = option.address;
       }
       // Beim Auftraggeber immer übernehmen, auch leer: Die Anschrift gehört
@@ -704,7 +719,11 @@ export function ExternalOrderForm({
                 placeholderTextColor={c.placeholder}
                 keyboardAppearance={scheme}
                 style={styles.input}
-                placeholder={t('chefExternalOrder', 'companySearchPlaceholder')}
+                placeholder={
+                  activePicker === 'unloadingCompany'
+                    ? t('unloadingSites', 'searchPlaceholder')
+                    : t('chefExternalOrder', 'companySearchPlaceholder')
+                }
                 value={companySearch}
                 onChangeText={setCompanySearch}
                 autoFocus
@@ -749,13 +768,20 @@ export function ExternalOrderForm({
                 data={visibleOptions}
                 keyExtractor={(item) => `${item.name}|${item.address}`}
                 keyboardShouldPersistTaps="handled"
-                renderItem={({ item }) => (
-                  <FluidPressable style={styles.vehicleOption} onPress={() => pickOption(item)}>
-                    <Text style={styles.vehicleOptionText}>{item.name}</Text>
-                    {!!item.address && (
-                      <Text style={styles.vehicleOptionAddress}>{item.address}</Text>
-                    )}
-                  </FluidPressable>
+                renderItem={({ item, index }) => (
+                  <>
+                    <UnloadingSiteHeader
+                      items={visibleOptions}
+                      index={index}
+                      loadingCompany={form.loadingCompany}
+                    />
+                    <FluidPressable style={styles.vehicleOption} onPress={() => pickOption(item)}>
+                      <Text style={styles.vehicleOptionText}>{item.name}</Text>
+                      {!!item.address && (
+                        <Text style={styles.vehicleOptionAddress}>{item.address}</Text>
+                      )}
+                    </FluidPressable>
+                  </>
                 )}
               />
             )}

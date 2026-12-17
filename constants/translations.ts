@@ -1,5 +1,10 @@
 export const translations = {
   de: {
+    unloadingSites: {
+      suggestedHeader: 'Schon mit {company} gefahren',
+      allHeader: 'Alle Entladestellen',
+      searchPlaceholder: 'Entladestelle suchen — Firma oder Ort',
+    },
     reopenOrder: {
       button: 'Wieder auf zugewiesen setzen',
       confirmTitle: 'Auftrag wieder öffnen?',
@@ -1585,6 +1590,11 @@ export const translations = {
     },
   },
   en: {
+    unloadingSites: {
+      suggestedHeader: 'Already driven with {company}',
+      allHeader: 'All unloading sites',
+      searchPlaceholder: 'Search unloading site — company or place',
+    },
     reopenOrder: {
       button: 'Set back to assigned',
       confirmTitle: 'Reopen order?',
