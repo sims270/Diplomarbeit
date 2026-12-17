@@ -1,5 +1,15 @@
 export const translations = {
   de: {
+    reopenOrder: {
+      button: 'Wieder auf zugewiesen setzen',
+      confirmTitle: 'Auftrag wieder öffnen?',
+      confirmMessage: 'wird wieder auf „zugewiesen“ gesetzt. Der Fahrer kann ihn danach noch einmal abschließen. Kilometerstände, Belege und Paletten bleiben erhalten.',
+      confirmButton: 'Wieder öffnen',
+      success: 'Der Auftrag ist wieder zugewiesen.',
+      alreadyBilled: 'Der Auftrag steht schon auf einer Rechnung oder hat eine Gutschrift und bleibt deshalb erledigt.',
+      notCompleted: 'Der Auftrag ist nicht erledigt.',
+      failed: 'Der Auftrag konnte nicht wieder geöffnet werden.',
+    },
     travelCosts: {
       headerSubtitle: 'Reisekosten',
       chefHeaderSubtitle: 'REISEKOSTEN',
@@ -134,7 +144,7 @@ export const translations = {
       exportUmsatzlisteSavedTo: 'Umsatzliste gespeichert in',
       exportsTitle: 'Excel-Exporte',
       exportButton: 'Exportieren',
-      exportNoFileShort: 'Datei beim ersten Export wählen',
+      exportNoFileShort: 'Ordner beim ersten Export wählen',
       exportChangeShort: 'Ändern',
       exportTanklisteName: 'Tankliste',
       exportTanklisteDescription: 'Tankungen je LKW und Monat',
@@ -1275,12 +1285,26 @@ export const translations = {
       deleteConfirm: 'Löschen',
       openedHint: 'Entwurf — noch nicht gespeichert. Änderungen werden automatisch gemerkt.',
     },
+    savedFile: {
+      savedToFolder: 'Im Ordner „{folder}“ gespeichert: {file}',
+      downloaded: 'Unter „Downloads“ gespeichert: {file}',
+      yearSubfolderHint: 'Im gewählten Ordner legt die App je Jahr einen Unterordner an, z. B. „2027“.',
+      invoiceFolderTitle: 'Ordner für Rechnungen',
+      invoiceFolderDesc: 'Hier speichert die App die Rechnungen als Excel-Datei. Der Ordner gilt für diesen Laptop und Browser.',
+      listsFolderTitle: 'Ordner für Listen',
+      listsFolderDesc: 'Tankliste, Umsatzliste, Umsatzliste 2, Gewinnliste und Reisekosten, je Jahr eine eigene Datei. Der Ordner gilt für diesen Laptop und Browser.',
+      folderUnsupported: 'Dieser Browser kann nicht in einen Ordner speichern. Die Dateien landen unter „Downloads“. In Chrome oder Edge am Computer klappt es.',
+      folderLabel: 'Ordner',
+      yearLabel: 'Jahr',
+    },
     orderPdf: {
       savedToFolder: 'PDF im Ordner „{folder}“ gespeichert: {file}',
       downloaded: 'PDF unter „Downloads“ gespeichert: {file}',
       attachHint: 'Bitte die PDF in die Outlook-Mail ziehen.',
-      folderTitle: 'PDF-Ordner für Aufträge',
-      folderDesc: 'Hier speichert die App die PDFs der eigenen und der Fremdaufträge. Der Ordner gilt für diesen Laptop und Browser; auf einem anderen Gerät fragt die App beim ersten Export einmal nach.',
+      folderTitle: 'PDF-Ordner für eigene Aufträge',
+      folderDesc: 'Hier speichert die App die PDFs der eigenen Aufträge. Der Ordner gilt für diesen Laptop und Browser; auf einem anderen Gerät fragt die App beim ersten Export einmal nach.',
+      externalFolderTitle: 'PDF-Ordner für Fremdaufträge',
+      externalFolderDesc: 'Hier speichert die App die Transportaufträge der Fremdaufträge. Der Ordner gilt für diesen Laptop und Browser; auf einem anderen Gerät fragt die App beim ersten Export einmal nach.',
       folderNone: 'Noch kein Ordner gewählt',
       folderChoose: 'Ordner wählen',
       folderChange: 'Anderen Ordner wählen',
@@ -1381,6 +1405,12 @@ export const translations = {
       usernamePlaceholder: 'Benutzername, z. B. voestalpine-stahl-linz',
       usernameInvalid: 'Benutzername: 3–32 Zeichen, nur Buchstaben, Ziffern, . _ -',
       usernameTaken: 'Der Benutzername „{username}“ ist schon vergeben.',
+      usernameTakenServer:
+        'Dieser Benutzername ist schon vergeben, etwa von einem eigenen Fahrer, einem Chef oder einem früheren Konto. Bitte einen anderen Benutzernamen wählen.',
+      noFreeUsername:
+        'Für diesen Namen wurde kein freier Benutzername gefunden. Bitte selbst einen Benutzernamen eintragen.',
+      passwordKeyMissing:
+        'Der Zugang wurde nicht angelegt: Im Supabase-Projekt fehlt das Secret EXTERNAL_PASSWORD_KEY oder es ist ungültig (32 Bytes in Base64).',
       labelDuplicateWarning:
         'Es gibt schon einen Zugang „{label}“ ({username}). Damit nichts vertauscht wird, den Namen genauer angeben, z. B. mit Standort.',
       renameButton: 'Benutzername ändern',
@@ -1405,12 +1435,6 @@ export const translations = {
       loadingNumberLabel: 'Referenznummer',
       cargoDescriptionLabel: 'Ladegut',
       vehicleTypeLabel: 'Transportmittel',
-      usernameTakenServer:
-        'Dieser Benutzername ist schon vergeben, etwa von einem eigenen Fahrer, einem Chef oder einem früheren Konto. Bitte einen anderen Benutzernamen wählen.',
-      noFreeUsername:
-        'Für diesen Namen wurde kein freier Benutzername gefunden. Bitte selbst einen Benutzernamen eintragen.',
-      passwordKeyMissing:
-        'Der Zugang wurde nicht angelegt: Im Supabase-Projekt fehlt das Secret EXTERNAL_PASSWORD_KEY oder es ist ungültig (32 Bytes in Base64).',
       licensePlateLabel: 'Kennzeichen',
       driverNameLabel: 'Fahrer',
       saveDriverButton: 'Kennzeichen & Fahrer speichern',
@@ -1561,6 +1585,16 @@ export const translations = {
     },
   },
   en: {
+    reopenOrder: {
+      button: 'Set back to assigned',
+      confirmTitle: 'Reopen order?',
+      confirmMessage: 'will be set back to “assigned”. The driver can then complete it again. Odometer readings, documents and pallets are kept.',
+      confirmButton: 'Reopen',
+      success: 'The order is assigned again.',
+      alreadyBilled: 'The order is already on an invoice or has a credit note, so it stays completed.',
+      notCompleted: 'The order is not completed.',
+      failed: 'The order could not be reopened.',
+    },
     travelCosts: {
       headerSubtitle: 'Travel expenses',
       chefHeaderSubtitle: 'TRAVEL EXPENSES',
@@ -1695,7 +1729,7 @@ export const translations = {
       exportUmsatzlisteSavedTo: 'Revenue list saved to',
       exportsTitle: 'Excel exports',
       exportButton: 'Export',
-      exportNoFileShort: 'Choose the file on first export',
+      exportNoFileShort: 'Choose the folder on first export',
       exportChangeShort: 'Change',
       exportTanklisteName: 'Fuel log',
       exportTanklisteDescription: 'Refuelling per truck and month',
@@ -2836,12 +2870,26 @@ export const translations = {
       deleteConfirm: 'Delete',
       openedHint: 'Draft — not saved yet. Changes are kept automatically.',
     },
+    savedFile: {
+      savedToFolder: 'Saved in folder "{folder}": {file}',
+      downloaded: 'Saved to "Downloads": {file}',
+      yearSubfolderHint: 'Inside the chosen folder the app creates one subfolder per year, e.g. "2027".',
+      invoiceFolderTitle: 'Folder for invoices',
+      invoiceFolderDesc: 'The app saves invoices here as Excel files. The folder applies to this laptop and browser.',
+      listsFolderTitle: 'Folder for lists',
+      listsFolderDesc: 'Fuel list, revenue list, revenue list 2, profit list and travel costs, one file per year. The folder applies to this laptop and browser.',
+      folderUnsupported: 'This browser cannot save into a folder. The files go to "Downloads". It works in Chrome or Edge on a computer.',
+      folderLabel: 'Folder',
+      yearLabel: 'Year',
+    },
     orderPdf: {
       savedToFolder: 'PDF saved in folder "{folder}": {file}',
       downloaded: 'PDF saved to "Downloads": {file}',
       attachHint: 'Please drag the PDF into the Outlook e-mail.',
-      folderTitle: 'PDF folder for orders',
-      folderDesc: 'The app saves the PDFs of own and external orders here. The folder applies to this laptop and browser; on another device the app asks once at the first export.',
+      folderTitle: 'PDF folder for own orders',
+      folderDesc: 'The app saves the PDFs of own orders here. The folder applies to this laptop and browser; on another device the app asks once at the first export.',
+      externalFolderTitle: 'PDF folder for external orders',
+      externalFolderDesc: 'The app saves the transport orders of external orders here. The folder applies to this laptop and browser; on another device the app asks once at the first export.',
       folderNone: 'No folder chosen yet',
       folderChoose: 'Choose folder',
       folderChange: 'Choose another folder',
@@ -2942,6 +2990,12 @@ export const translations = {
       usernamePlaceholder: 'Username, e.g. voestalpine-stahl-linz',
       usernameInvalid: 'Username: 3–32 characters, only letters, digits, . _ -',
       usernameTaken: 'The username "{username}" is already taken.',
+      usernameTakenServer:
+        'This username is already taken, e.g. by one of your own drivers, a boss or an earlier account. Please choose a different username.',
+      noFreeUsername:
+        'No free username was found for this name. Please enter a username yourself.',
+      passwordKeyMissing:
+        'The access was not created: the secret EXTERNAL_PASSWORD_KEY is missing or invalid in the Supabase project (32 bytes in Base64).',
       labelDuplicateWarning:
         'An access "{label}" ({username}) already exists. To avoid mix-ups, make the name more specific, e.g. add the location.',
       renameButton: 'Change username',
@@ -2990,12 +3044,6 @@ export const translations = {
       deleteButton: 'Delete',
       deleteConfirmTitle: 'Delete file?',
       deleteConfirmMessage: 'will be permanently deleted.',
-      usernameTakenServer:
-        'This username is already taken, e.g. by one of your own drivers, a boss or an earlier account. Please choose a different username.',
-      noFreeUsername:
-        'No free username was found for this name. Please enter a username yourself.',
-      passwordKeyMissing:
-        'The access was not created: the secret EXTERNAL_PASSWORD_KEY is missing or invalid in the Supabase project (32 bytes in Base64).',
       deleteConfirmCancel: 'Cancel',
       deleteFailed: 'Could not delete the file',
       visibleAfterCompletion:

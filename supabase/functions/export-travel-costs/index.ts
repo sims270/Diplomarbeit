@@ -23,6 +23,7 @@ import {
   type TravelCostSegments,
 } from "../_shared/travel-costs.ts";
 import { verifyBoss } from "../_shared/verify-boss.ts";
+import { INVALID_YEAR, readExportYear } from "../_shared/export-year.ts";
 
 interface EntryRow {
   id: string;
@@ -305,6 +306,12 @@ Deno.serve(async (req) => {
     return json({ error }, status ?? 401);
   }
 
+  // Je Jahr eine eigene Datei (_shared/export-year.ts).
+  const year = await readExportYear(req);
+  if (year === null) {
+    return json({ error: INVALID_YEAR }, 400);
+  }
+
   let rows: EntryRow[];
   let rates: TravelCostRate[];
   try {
@@ -314,6 +321,8 @@ Deno.serve(async (req) => {
         .select(
           "id, driver_id, driver_name, license_plate, entry_date, inland_from, inland_until, border, country, abroad_from, abroad_until, amount_inland, amount_abroad, amount_night_abroad, amount_night_inland",
         )
+        .gte("entry_date", `${year}-01-01`)
+        .lte("entry_date", `${year}-12-31`)
         .order("entry_date", { ascending: true })
         .order("id", { ascending: true })
         .range(from, to)
@@ -357,7 +366,7 @@ Deno.serve(async (req) => {
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
-  const fileName = `Reisekosten_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const fileName = `Reisekosten_${year}.xlsx`;
 
   return new Response(buffer, {
     headers: {

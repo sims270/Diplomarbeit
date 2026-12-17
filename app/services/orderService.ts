@@ -1,6 +1,7 @@
 import { deleteOrderWithDocuments } from '@/app/services/orderDeletionService';
 import { cleanStops, type ExtraStop, parseStops } from '@/lib/extraStops';
 import { fetchAll } from '@/lib/fetchAll';
+import { compareOrderNr } from '@/lib/orderNr';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -292,7 +293,7 @@ function compareByDate(a: Order, b: Order): number {
   return (
     dateA.localeCompare(dateB) ||
     timeA.localeCompare(timeB) ||
-    String(a.orderNr).localeCompare(String(b.orderNr), undefined, { numeric: true })
+    compareOrderNr(String(a.orderNr), String(b.orderNr))
   );
 }
 

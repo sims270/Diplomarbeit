@@ -385,6 +385,40 @@ function addMonthSheet(workbook: ExcelJS.Workbook, monthKey: string, rows: Profi
   });
 }
 
+// --- aus _shared/export-year.ts ---------------------------------------------
+// Jahr einer Excel-Liste (Tankliste, Umsatzlisten, Gewinnliste, Reisekosten).
+//
+// Jede Liste gibt es je Jahr als eigene Datei ("Tankliste_2027.xlsx"). Die App
+// schickt das Jahr im JSON-Body mit: { "year": 2027 }. Ohne Angabe gilt das
+// laufende Jahr in Wien. null = ungültige Angabe, die Function antwortet 400.
+
+function currentViennaYear(): number {
+  return Number(
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vienna", year: "numeric" }).format(
+      new Date(),
+    ),
+  );
+}
+
+async function readExportYear(req: Request): Promise<number | null> {
+  let body: unknown = null;
+  try {
+    const text = await req.text();
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+
+  const raw = body && typeof body === "object" ? (body as { year?: unknown }).year : undefined;
+  if (raw === undefined || raw === null) return currentViennaYear();
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 2020 && raw <= 2100
+    ? raw
+    : null;
+}
+
+/** Feste Kennung für die App, die sie übersetzt. */
+const INVALID_YEAR = "INVALID_YEAR";
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -396,6 +430,12 @@ Deno.serve(async (req) => {
   const { adminClient, error, status } = await verifyBoss(req);
   if (error || !adminClient) {
     return json({ error }, status ?? 401);
+  }
+
+  // Je Jahr eine eigene Datei (_shared/export-year.ts).
+  const year = await readExportYear(req);
+  if (year === null) {
+    return json({ error: INVALID_YEAR }, 400);
   }
 
   try {
@@ -437,10 +477,20 @@ Deno.serve(async (req) => {
       invoicePrices.set(item.external_order_id, roundCents((price ?? 0) + diesel));
     }
 
-    const months = buildMonths(orders, invoicePrices);
+    // Nur die Fremdaufträge des gewählten Jahres (Auftragsdatum wie in der
+    // Liste).
+    const yearPrefix = `${year}-`;
+    const months = buildMonths(
+      orders.filter((order) => orderDate(order)?.startsWith(yearPrefix)),
+      invoicePrices,
+    );
 
-    // Eine Mappe ohne Arbeitsblatt ist keine gültige xlsx-Datei.
-    if (months.size === 0) months.set(toViennaIsoDate(new Date()).slice(0, 7), []);
+    // Eine Mappe ohne Arbeitsblatt ist keine gültige xlsx-Datei: im
+    // laufenden Jahr der aktuelle Monat, sonst Jänner.
+    if (months.size === 0) {
+      const thisMonth = toViennaIsoDate(new Date()).slice(0, 7);
+      months.set(thisMonth.startsWith(yearPrefix) ? thisMonth : `${year}-01`, []);
+    }
 
     const workbook = new ExcelJS.Workbook();
     workbook.created = new Date();
@@ -449,7 +499,7 @@ Deno.serve(async (req) => {
     }
 
     const buffer = await workbook.xlsx.writeBuffer();
-    const fileName = `Gewinnliste_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const fileName = `Gewinnliste_${year}.xlsx`;
 
     return new Response(buffer, {
       headers: {

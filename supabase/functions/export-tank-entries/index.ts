@@ -22,6 +22,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 import { internalError } from "../_shared/errors.ts";
 import { fetchAll } from "../_shared/fetch-all.ts";
 import { verifyBoss } from "../_shared/verify-boss.ts";
+import { INVALID_YEAR, readExportYear } from "../_shared/export-year.ts";
 
 interface TankEntryRow {
   entry_date: string;
@@ -363,6 +364,12 @@ Deno.serve(async (req) => {
     return json({ error }, status ?? 401);
   }
 
+  // Je Jahr eine eigene Datei (_shared/export-year.ts).
+  const year = await readExportYear(req);
+  if (year === null) {
+    return json({ error: INVALID_YEAR }, 400);
+  }
+
   let rows: TankEntryRow[];
   try {
     rows = await fetchAll<TankEntryRow>((from, to) =>
@@ -371,6 +378,8 @@ Deno.serve(async (req) => {
         .select(
           "entry_date, license_plate, license_plate_key, km_stand, liters_diesel, liters_adblue, fuel_station, price_adblue, price_adblue_per_liter, price_per_liter, price_total",
         )
+        .gte("entry_date", `${year}-01-01`)
+        .lte("entry_date", `${year}-12-31`)
         .order("license_plate_key", { ascending: true })
         .order("entry_date", { ascending: true })
         // Zwei Tankungen am selben Tag: der km-Stand legt fest, welche die
@@ -535,7 +544,7 @@ Deno.serve(async (req) => {
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
-  const fileName = `Tankliste_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const fileName = `Tankliste_${year}.xlsx`;
 
   return new Response(buffer, {
     headers: {

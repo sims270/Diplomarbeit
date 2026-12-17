@@ -1,4 +1,5 @@
 import type { Order } from '@/app/services/orderService';
+import { orderYear } from '@/lib/orderNr';
 import { orderPdfFileName, saveOrderPdf, type SavedPdf } from '@/lib/orderPdfFile';
 import { buildOwnOrderHtml } from '@/lib/ownOrderPdf';
 import * as Print from 'expo-print';
@@ -17,7 +18,7 @@ export async function exportOwnOrderPdf(
   const html = buildOwnOrderHtml(order, driverUsername);
 
   if (Platform.OS === 'web') {
-    return saveOrderPdf(html, orderPdfFileName('own', order.orderNr));
+    return saveOrderPdf(html, orderPdfFileName('own', order.orderNr), orderYear(order), 'own');
   }
 
   const { uri } = await Print.printToFileAsync({ html, base64: false });

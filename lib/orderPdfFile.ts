@@ -1,33 +1,30 @@
 import { htmlToPdfBlob } from '@/lib/htmlToPdf';
-import {
-  SaveCancelledError,
-  saveToRememberedFolder,
-  supportsRememberedFolder,
-} from '@/lib/rememberedFile';
+import { saveFileToFolder, type SavedFile } from '@/lib/folderSave';
 
 /**
  * Speichert die PDF eines Auftrags (eigener Auftrag oder Fremdauftrag) im
  * Web — in den Auftrags-Ordner, den der Chef auf diesem Laptop gewählt hat
  * (lib/rememberedFile.ts), sonst als normaler Download.
  *
- * Alle Auftrags-PDFs liegen im selben Ordner. Wird ein Auftrag geändert und
- * neu exportiert, überschreibt die neue PDF die alte gleichen Namens.
+ * Eigene und Fremdaufträge haben je einen eigenen Ordner, darin je Jahr
+ * einen Unterordner. Wird ein Auftrag geändert und neu exportiert, überschreibt die
+ * neue PDF die alte gleichen Namens.
  */
 
-/** Schlüssel für den gemerkten Ordner, siehe getRememberedFolderName. */
+/**
+ * Schlüssel der gemerkten Ordner, siehe getRememberedFolderName. Eigene
+ * Aufträge und Fremdaufträge liegen in getrennten Ordnern. Der bisherige
+ * gemeinsame Ordner ('auftraege-pdf') gilt weiter für die eigenen.
+ */
 export const ORDER_PDF_FOLDER_KEY = 'auftraege-pdf';
+export const EXTERNAL_ORDER_PDF_FOLDER_KEY = 'fremdauftraege-pdf';
 
-export interface SavedPdf {
-  savedTo: 'folder' | 'download';
-  fileName: string;
-  /** Nur bei savedTo 'folder'. */
-  folderName?: string;
-}
+export type SavedPdf = SavedFile;
 
 /**
  * "Transportauftrag_Nr_123.pdf" für Fremdaufträge, "Auftrag_Nr_123.pdf" für
- * eigene — beide liegen im selben Ordner und dürfen sich nicht
- * überschreiben, auch wenn die Nummern gleich sind.
+ * eigene. Sie liegen in getrennten Ordnern; die verschiedenen Namen
+ * schützen trotzdem, falls jemand für beide denselben Ordner wählt.
  */
 export function orderPdfFileName(kind: 'external' | 'own', orderNr: string): string {
   // Zeichen, die Windows in Dateinamen nicht erlaubt, durch "-" ersetzen.
@@ -49,46 +46,24 @@ export function describeSavedPdf(
     : downloadTemplate.replace('{file}', saved.fileName);
 }
 
-function downloadBlob(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  // Erst im nächsten Tick freigeben, Safari bricht den Download sonst ab.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
 /**
  * Möglichst direkt aus dem Klick heraus aufrufen: Beim ersten Mal zeigt der
  * Browser den Ordner-Dialog, und das erlaubt er nur kurz nach einer
  * Nutzeraktion.
+ *
+ * year: Die PDF landet im Unterordner des Jahres ("Aufträge/2027"), siehe
+ * orderYear in lib/orderNr.ts.
  */
-export async function saveOrderPdf(html: string, fileName: string): Promise<SavedPdf> {
-  const produce = () => htmlToPdfBlob(html);
-
-  if (supportsRememberedFolder()) {
-    try {
-      const saved = await saveToRememberedFolder({ key: ORDER_PDF_FOLDER_KEY, fileName, produce });
-      return { savedTo: 'folder', ...saved };
-    } catch (error) {
-      // Ordner-Dialog weggeklickt, oder der Browser verweigert ihn, weil der
-      // Klick schon zu lange her ist: Die PDF soll trotzdem nicht verloren
-      // gehen, dann eben in "Downloads". Andere Fehler (Datei gesperrt,
-      // Ordner weg) muss der Chef sehen.
-      const name = error instanceof DOMException ? error.name : '';
-      if (
-        !(error instanceof SaveCancelledError) &&
-        name !== 'SecurityError' &&
-        name !== 'NotAllowedError'
-      ) {
-        throw error;
-      }
-    }
-  }
-
-  downloadBlob(await produce(), fileName);
-  return { savedTo: 'download', fileName };
+export function saveOrderPdf(
+  html: string,
+  fileName: string,
+  year: number,
+  kind: 'own' | 'external'
+): Promise<SavedPdf> {
+  return saveFileToFolder({
+    key: kind === 'external' ? EXTERNAL_ORDER_PDF_FOLDER_KEY : ORDER_PDF_FOLDER_KEY,
+    fileName,
+    subfolder: String(year),
+    produce: () => htmlToPdfBlob(html),
+  });
 }

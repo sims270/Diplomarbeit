@@ -1,4 +1,5 @@
 import type { ExternalOrder } from '@/app/services/externalOrderService';
+import { orderYear } from '@/lib/orderNr';
 import { orderPdfFileName, saveOrderPdf, type SavedPdf } from '@/lib/orderPdfFile';
 import { buildTransportauftragHtml } from '@/lib/transportauftragPdf';
 import * as Print from 'expo-print';
@@ -21,7 +22,7 @@ export async function exportTransportauftragPdf(order: ExternalOrder): Promise<S
   const html = buildTransportauftragHtml(order);
 
   if (Platform.OS === 'web') {
-    return saveOrderPdf(html, orderPdfFileName('external', order.orderNr));
+    return saveOrderPdf(html, orderPdfFileName('external', order.orderNr), orderYear(order), 'external');
   }
 
   const { uri } = await Print.printToFileAsync({ html, base64: false });

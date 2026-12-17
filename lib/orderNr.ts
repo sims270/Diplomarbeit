@@ -34,10 +34,45 @@ export function compareByOrderNrDesc<T extends { orderNr: string; createdAt: str
     const nrB = b.orderNr.trim();
     if (!nrA !== !nrB) return nrA ? 1 : -1;
     if (!nrA) return b.createdAt.localeCompare(a.createdAt);
-    const byNr = nrB.localeCompare(nrA, undefined, { numeric: true });
+    const byNr = compareOrderNr(nrB, nrA);
     if (byNr !== 0) return byNr;
     const extA = isExternal(a);
     if (extA !== isExternal(b)) return extA ? 1 : -1;
     return b.createdAt.localeCompare(a.createdAt);
   };
+}
+
+/**
+ * Vergleicht zwei Transportnummern aufsteigend. Ab 2027 zählen die Nummern
+ * je Jahr ab 1 und tragen das Jahr ("3/2027",
+ * 20261217100000_order_nr_per_year.sql). Ein reiner Textvergleich stellte
+ * "3/2027" vor "250" aus 2026. Deshalb erst nach Jahr, dann nach Nummer;
+ * Nummern ohne Jahr stammen aus der Zeit davor.
+ */
+export function compareOrderNr(a: string, b: string): number {
+  const [nrA, yearA] = splitOrderNr(a);
+  const [nrB, yearB] = splitOrderNr(b);
+  return yearA - yearB || nrA.localeCompare(nrB, undefined, { numeric: true });
+}
+
+function splitOrderNr(orderNr: string): [string, number] {
+  const match = /^(.*)\/(\d{4})$/.exec(orderNr.trim());
+  return match ? [match[1], Number(match[2])] : [orderNr.trim(), 0];
+}
+
+/**
+ * Jahr eines Auftrags für den Jahresordner der PDFs: aus der Nummer
+ * ("3/2027"), sonst aus dem Ladedatum, sonst dem Entladedatum, sonst das
+ * laufende Jahr.
+ */
+export function orderYear(order: {
+  orderNr: string;
+  loadingDate?: string | null;
+  unloadingDate?: string | null;
+}): number {
+  const [, fromNr] = splitOrderNr(order.orderNr);
+  if (fromNr) return fromNr;
+  const date = order.loadingDate || order.unloadingDate || '';
+  const fromDate = /^(\d{4})-/.exec(date);
+  return fromDate ? Number(fromDate[1]) : new Date().getFullYear();
 }

@@ -700,6 +700,40 @@ function writeSheet(
   sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
 }
 
+// --- aus _shared/export-year.ts ---------------------------------------------
+// Jahr einer Excel-Liste (Tankliste, Umsatzlisten, Gewinnliste, Reisekosten).
+//
+// Jede Liste gibt es je Jahr als eigene Datei ("Tankliste_2027.xlsx"). Die App
+// schickt das Jahr im JSON-Body mit: { "year": 2027 }. Ohne Angabe gilt das
+// laufende Jahr in Wien. null = ungültige Angabe, die Function antwortet 400.
+
+function currentViennaYear(): number {
+  return Number(
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vienna", year: "numeric" }).format(
+      new Date(),
+    ),
+  );
+}
+
+async function readExportYear(req: Request): Promise<number | null> {
+  let body: unknown = null;
+  try {
+    const text = await req.text();
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+
+  const raw = body && typeof body === "object" ? (body as { year?: unknown }).year : undefined;
+  if (raw === undefined || raw === null) return currentViennaYear();
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 2020 && raw <= 2100
+    ? raw
+    : null;
+}
+
+/** Feste Kennung für die App, die sie übersetzt. */
+const INVALID_YEAR = "INVALID_YEAR";
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -713,6 +747,12 @@ Deno.serve(async (req) => {
     return json({ error }, status ?? 401);
   }
 
+  // Je Jahr eine eigene Datei (_shared/export-year.ts).
+  const year = await readExportYear(req);
+  if (year === null) {
+    return json({ error: INVALID_YEAR }, 400);
+  }
+
   let rows: EntryRow[];
   let rates: TravelCostRate[];
   try {
@@ -722,6 +762,8 @@ Deno.serve(async (req) => {
         .select(
           "id, driver_id, driver_name, license_plate, entry_date, inland_from, inland_until, border, country, abroad_from, abroad_until, amount_inland, amount_abroad, amount_night_abroad, amount_night_inland",
         )
+        .gte("entry_date", `${year}-01-01`)
+        .lte("entry_date", `${year}-12-31`)
         .order("entry_date", { ascending: true })
         .order("id", { ascending: true })
         .range(from, to)
@@ -765,7 +807,7 @@ Deno.serve(async (req) => {
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
-  const fileName = `Reisekosten_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const fileName = `Reisekosten_${year}.xlsx`;
 
   return new Response(buffer, {
     headers: {

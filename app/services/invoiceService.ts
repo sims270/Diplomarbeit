@@ -2,6 +2,7 @@ import { fetchAll } from '@/lib/fetchAll';
 import { supabase } from '@/lib/supabase';
 import { Platform } from 'react-native';
 import { computeInvoiceTotals, positionTotal } from '@/lib/invoiceTotals';
+import { INVOICE_FOLDER_KEY, saveFileToFolder, type SavedFile } from '@/lib/folderSave';
 
 /**
  * Rechnungen zu erledigten Aufträgen: als Einzelrechnung (eine Ladung) oder
@@ -518,22 +519,41 @@ export async function saveInvoice(invoice: Invoice): Promise<void> {
 }
 
 /**
- * Lädt die Rechnung als Excel-Datei herunter.
+ * Speichert die Rechnung als Excel-Datei: in Edge und Chrome in den
+ * Rechnungsordner dieses Laptops, Unterordner des Jahres aus der
+ * Belegnummer ("Rechnungen/2027/RN 05_2027.xlsx"), sonst als Download
+ * (lib/folderSave.ts).
  *
  * Nur für Web: das Chef-Dashboard läuft im Browser (Vercel). Nativ gäbe es
  * keinen Ort, an den ein Browser-Download gehen könnte, deshalb hier ein
  * klarer Hinweis statt eines Buttons, der nichts tut.
  */
-export async function downloadInvoiceXlsx(invoice: Invoice): Promise<void> {
+export async function saveInvoiceXlsx(invoice: Invoice): Promise<SavedFile> {
   if (Platform.OS !== 'web') {
     throw new Error(
       'Die Rechnung steht im Web-Dashboard zur Verfügung. Bitte dort herunterladen.'
     );
   }
 
+  // Einzel- wie Sammelrechnung heißen nach der Belegnummer, wie es die Firma
+  // ablegt: "810/2026" wird zu "RN 810_2026.xlsx", "05/2026" zu
+  // "RN 05_2026.xlsx" (ein Schrägstrich ist im Dateinamen nicht erlaubt).
+  const belegnummer = invoice.header.belegnummer;
+  const fileName = `RN ${belegnummer.replace(/\//g, '_')}.xlsx`;
+  const year = /\/(\d{4})$/.exec(belegnummer.trim())?.[1] ?? String(new Date().getFullYear());
+
+  return saveFileToFolder({
+    key: INVOICE_FOLDER_KEY,
+    fileName,
+    subfolder: year,
+    produce: () => fetchInvoiceXlsx(invoice.header.id),
+  });
+}
+
+async function fetchInvoiceXlsx(invoiceId: string): Promise<Blob> {
   const { data, error } = await supabase.functions.invoke('export-invoice', {
     method: 'POST',
-    body: { action: 'export', invoiceId: invoice.header.id },
+    body: { action: 'export', invoiceId },
   });
 
   if (error) {
@@ -553,23 +573,7 @@ export async function downloadInvoiceXlsx(invoice: Invoice): Promise<void> {
 
   // Der Blob trägt den generischen octet-stream-Typ; erst mit dem echten
   // xlsx-Typ schlägt Windows die Datei von sich aus in Excel auf.
-  const url = URL.createObjectURL(data.slice(0, data.size, XLSX_MIME));
-
-  // Einzel- wie Sammelrechnung heißen nach der Belegnummer, wie es die Firma
-  // ablegt: "810/2026" wird zu "RN 810_2026.xlsx", "05/2026" zu
-  // "RN 05_2026.xlsx" (ein Schrägstrich ist im Dateinamen nicht erlaubt).
-  const fileName = `RN ${invoice.header.belegnummer.replace(/\//g, '_')}.xlsx`;
-
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-
-  // Erst im nächsten Tick freigeben: Safari bricht den gerade gestarteten
-  // Download ab, wenn die URL noch im selben Durchlauf verworfen wird.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  return data.slice(0, data.size, XLSX_MIME);
 }
 
 /**

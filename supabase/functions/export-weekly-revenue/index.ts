@@ -21,6 +21,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 import { internalError } from "../_shared/errors.ts";
 import { emailToUsername } from "../_shared/email.ts";
 import { verifyBoss } from "../_shared/verify-boss.ts";
+import { INVALID_YEAR, readExportYear } from "../_shared/export-year.ts";
 
 interface OrderRow {
   id: string;
@@ -419,6 +420,12 @@ Deno.serve(async (req) => {
     return json({ error }, status ?? 401);
   }
 
+  // Je Jahr eine eigene Datei (_shared/export-year.ts).
+  const year = await readExportYear(req);
+  if (year === null) {
+    return json({ error: INVALID_YEAR }, 400);
+  }
+
   try {
     const [orders, invoicePrices, orderPrices, platesResult, usersResult, profilesResult] = await Promise.all([
       fetchAll<OrderRow>((from, to) =>
@@ -485,7 +492,13 @@ Deno.serve(async (req) => {
     );
 
     const plates = (platesResult.data ?? []) as PlateRow[];
-    const weeks = buildWeeks(orders, prices, drivers, toViennaIsoDate(new Date()));
+    // Nur die Wochen des gewählten Jahres, nach Kalenderwochen-Jahr: Eine
+    // KW über Silvester steht ganz in einer Datei, nicht halb in zweien.
+    let weeks = buildWeeks(orders, prices, drivers, toViennaIsoDate(new Date()))
+      .filter((week) => week.year === year);
+    // Eine Mappe ohne Blatt ist keine gültige xlsx-Datei: dann KW 1 des
+    // Jahres leer (der 4. Jänner liegt immer in KW 1).
+    if (weeks.length === 0) weeks = buildWeeks([], prices, drivers, `${year}-01-04`);
 
     const workbook = new ExcelJS.Workbook();
     workbook.created = new Date();
@@ -494,7 +507,7 @@ Deno.serve(async (req) => {
     }
 
     const buffer = await workbook.xlsx.writeBuffer();
-    const fileName = `Umsatzliste_2_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const fileName = `Umsatzliste_2_${year}.xlsx`;
 
     return new Response(buffer, {
       headers: {

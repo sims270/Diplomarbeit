@@ -1,4 +1,5 @@
 import { convertExternalToOwnOrder } from '@/app/services/orderConversionService';
+import { ReopenOrderError, reopenOrder } from '@/app/services/orderReopenService';
 import { getAccesses } from '@/app/services/externalDriverAccessService';
 import {
   type ExternalOrder,
@@ -55,14 +56,17 @@ export default function EditExternalOrderScreen() {
   const [formVersion, setFormVersion] = useState(0);
   const [isCompleting, setIsCompleting] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
+  const [isReopening, setIsReopening] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
 
-  useEffect(() => {
+  const loadOrder = () => {
     if (!id) return;
     getExternalOrderById(id)
       .then((found) => setOrder(found ?? null))
       .catch(() => setOrder(null));
-  }, [id]);
+  };
+
+  useEffect(loadOrder, [id]);
 
   const handleUpdate = async (fields: ExternalOrderFields) => {
     const updated = await updateExternalOrder(id, fields);
@@ -162,6 +166,44 @@ export default function EditExternalOrderScreen() {
     );
   };
 
+  // Fremdfahrer hat zu früh auf "Erledigt" getippt: wieder offen, der
+  // Zugang bleibt zugewiesen. Verrechnete Aufträge lehnt die Datenbank ab
+  // (20261217110000).
+  const handleReopen = () => {
+    if (!order) return;
+    showConfirm(
+      t('reopenOrder', 'confirmTitle'),
+      `${orderSubject(order.orderNr, t)} ${t('reopenOrder', 'confirmMessage')}`,
+      async () => {
+        setIsReopening(true);
+        try {
+          await reopenOrder(order.id);
+          loadOrder();
+          showToast(t('reopenOrder', 'success'));
+        } catch (error) {
+          const code = error instanceof ReopenOrderError ? error.code : 'REOPEN_FAILED';
+          showAlert(
+            t('common', 'error'),
+            t(
+              'reopenOrder',
+              code === 'ORDER_ALREADY_BILLED'
+                ? 'alreadyBilled'
+                : code === 'ORDER_NOT_COMPLETED'
+                  ? 'notCompleted'
+                  : 'failed'
+            )
+          );
+        } finally {
+          setIsReopening(false);
+        }
+      },
+      {
+        confirmText: t('reopenOrder', 'confirmButton'),
+        cancelText: t('common', 'cancel'),
+      }
+    );
+  };
+
   const handleDelete = async () => {
     if (!order) return;
     await deleteExternalOrder(order.id);
@@ -216,12 +258,25 @@ export default function EditExternalOrderScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t('chefExternalOrder', 'statusSection')}</Text>
           {order.status === 'completed' ? (
-            <View style={styles.row}>
-              <Text style={styles.label}>{t('chefExternalOrder', 'completedAtLabel')}</Text>
-              <Text style={styles.completedValue}>
-                ✓ {order.completedAt ? timestampToGerman(order.completedAt) : t('chefExternalOrder', 'statusCompleted')}
-              </Text>
-            </View>
+            <>
+              <View style={styles.row}>
+                <Text style={styles.label}>{t('chefExternalOrder', 'completedAtLabel')}</Text>
+                <Text style={styles.completedValue}>
+                  ✓ {order.completedAt ? timestampToGerman(order.completedAt) : t('chefExternalOrder', 'statusCompleted')}
+                </Text>
+              </View>
+              <FluidPressable
+                style={[styles.completeButton, isReopening && styles.buttonDisabled]}
+                onPress={handleReopen}
+                disabled={isReopening}
+              >
+                {isReopening ? (
+                  <ActivityIndicator color={c.tint} />
+                ) : (
+                  <Text style={styles.completeButtonText}>{t('reopenOrder', 'button')}</Text>
+                )}
+              </FluidPressable>
+            </>
           ) : (
             <>
               <View style={styles.row}>

@@ -19,6 +19,7 @@ import ExcelJS from "npm:exceljs@4.4.0";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { internalError } from "../_shared/errors.ts";
 import { verifyBoss } from "../_shared/verify-boss.ts";
+import { INVALID_YEAR, readExportYear } from "../_shared/export-year.ts";
 
 interface OrderRow {
   id: string;
@@ -314,6 +315,12 @@ Deno.serve(async (req) => {
     return json({ error }, status ?? 401);
   }
 
+  // Je Jahr eine eigene Datei (_shared/export-year.ts).
+  const year = await readExportYear(req);
+  if (year === null) {
+    return json({ error: INVALID_YEAR }, 400);
+  }
+
   try {
     const [orders, invoiceItems] = await Promise.all([
       fetchAll<OrderRow>((from, to) =>
@@ -353,10 +360,20 @@ Deno.serve(async (req) => {
       invoicePrices.set(item.external_order_id, roundCents((price ?? 0) + diesel));
     }
 
-    const months = buildMonths(orders, invoicePrices);
+    // Nur die Fremdaufträge des gewählten Jahres (Auftragsdatum wie in der
+    // Liste).
+    const yearPrefix = `${year}-`;
+    const months = buildMonths(
+      orders.filter((order) => orderDate(order)?.startsWith(yearPrefix)),
+      invoicePrices,
+    );
 
-    // Eine Mappe ohne Arbeitsblatt ist keine gültige xlsx-Datei.
-    if (months.size === 0) months.set(toViennaIsoDate(new Date()).slice(0, 7), []);
+    // Eine Mappe ohne Arbeitsblatt ist keine gültige xlsx-Datei: im
+    // laufenden Jahr der aktuelle Monat, sonst Jänner.
+    if (months.size === 0) {
+      const thisMonth = toViennaIsoDate(new Date()).slice(0, 7);
+      months.set(thisMonth.startsWith(yearPrefix) ? thisMonth : `${year}-01`, []);
+    }
 
     const workbook = new ExcelJS.Workbook();
     workbook.created = new Date();
@@ -365,7 +382,7 @@ Deno.serve(async (req) => {
     }
 
     const buffer = await workbook.xlsx.writeBuffer();
-    const fileName = `Gewinnliste_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const fileName = `Gewinnliste_${year}.xlsx`;
 
     return new Response(buffer, {
       headers: {

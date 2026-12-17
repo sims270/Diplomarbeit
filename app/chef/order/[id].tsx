@@ -1,6 +1,7 @@
 import { useAuth } from '@/app/context/AuthContext';
 import { Driver, getDrivers } from '@/app/services/driverService';
 import { convertOwnToExternalOrder } from '@/app/services/orderConversionService';
+import { ReopenOrderError, reopenOrder } from '@/app/services/orderReopenService';
 import { getOrderPrice, saveOrderPrice } from '@/app/services/orderPriceService';
 import {
   assignOrderToDriver,
@@ -57,6 +58,7 @@ export default function ChefOrderDetailScreen() {
   const [isAssigning, setIsAssigning] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [isConverting, setIsConverting] = useState(false);
+  const [isReopening, setIsReopening] = useState(false);
 
   useEffect(() => {
     loadOrder();
@@ -186,6 +188,43 @@ export default function ChefOrderDetailScreen() {
     );
   };
 
+  // Fahrer hat zu früh auf "Erledigt" getippt: zurück auf zugewiesen.
+  // Verrechnete Aufträge lehnt die Datenbank ab (20261217110000).
+  const handleReopen = () => {
+    if (!order) return;
+    showConfirm(
+      t('reopenOrder', 'confirmTitle'),
+      `${orderSubject(order.orderNr, t)} ${t('reopenOrder', 'confirmMessage')}`,
+      async () => {
+        setIsReopening(true);
+        try {
+          await reopenOrder(order.id);
+          loadOrder();
+          showToast(t('reopenOrder', 'success'));
+        } catch (error) {
+          const code = error instanceof ReopenOrderError ? error.code : 'REOPEN_FAILED';
+          showAlert(
+            t('common', 'error'),
+            t(
+              'reopenOrder',
+              code === 'ORDER_ALREADY_BILLED'
+                ? 'alreadyBilled'
+                : code === 'ORDER_NOT_COMPLETED'
+                  ? 'notCompleted'
+                  : 'failed'
+            )
+          );
+        } finally {
+          setIsReopening(false);
+        }
+      },
+      {
+        confirmText: t('reopenOrder', 'confirmButton'),
+        cancelText: t('common', 'cancel'),
+      }
+    );
+  };
+
   const handleDelete = async () => {
     if (!order) return;
     await deleteOrder(order.id);
@@ -255,7 +294,19 @@ export default function ChefOrderDetailScreen() {
                 <Text style={styles.convertButtonText}>{t('chefOrderDetail', 'convertButton')}</Text>
               )}
             </FluidPressable>
-          ) : null}
+          ) : (
+            <FluidPressable
+              style={[styles.convertButton, isReopening && styles.buttonDisabled]}
+              onPress={handleReopen}
+              disabled={isReopening}
+            >
+              {isReopening ? (
+                <ActivityIndicator color={c.tint} />
+              ) : (
+                <Text style={styles.convertButtonText}>{t('reopenOrder', 'button')}</Text>
+              )}
+            </FluidPressable>
+          )}
         </View>
 
         {order.completedAt ? (

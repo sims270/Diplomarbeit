@@ -47,6 +47,7 @@ interface SaveFilePickerOptions {
 interface DirectoryHandle {
   name: string;
   getFileHandle(name: string, options: { create: boolean }): Promise<FileHandle>;
+  getDirectoryHandle(name: string, options: { create: boolean }): Promise<DirectoryHandle>;
   queryPermission(options: { mode: 'readwrite' }): Promise<PermissionState>;
   requestPermission(options: { mode: 'readwrite' }): Promise<PermissionState>;
 }
@@ -288,6 +289,12 @@ export async function saveToRememberedFolder(options: {
   key: string;
   fileName: string;
   produce: () => Promise<Blob>;
+  /**
+   * Unterordner im gewählten Ordner, etwa das Jahr ("2027"). Wird bei Bedarf
+   * angelegt. Die Erlaubnis für den Ordner gilt auch für seine Unterordner,
+   * der Browser fragt also nicht noch einmal.
+   */
+  subfolder?: string;
 }): Promise<{ folderName: string; fileName: string }> {
   let handle = await readHandle<DirectoryHandle>(options.key);
 
@@ -307,8 +314,14 @@ export async function saveToRememberedFolder(options: {
 
   const blob = await options.produce();
 
+  let folderName = handle.name;
   try {
-    const file = await handle.getFileHandle(options.fileName, { create: true });
+    let target = handle;
+    if (options.subfolder) {
+      target = await handle.getDirectoryHandle(options.subfolder, { create: true });
+      folderName = `${handle.name}/${options.subfolder}`;
+    }
+    const file = await target.getFileHandle(options.fileName, { create: true });
     const writable = await file.createWritable();
     await writable.write(blob);
     await writable.close();
@@ -328,5 +341,5 @@ export async function saveToRememberedFolder(options: {
     throw error;
   }
 
-  return { folderName: handle.name, fileName: options.fileName };
+  return { folderName, fileName: options.fileName };
 }

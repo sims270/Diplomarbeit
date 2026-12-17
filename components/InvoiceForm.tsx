@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {
   addInvoiceItems,
   createInvoice,
-  downloadInvoiceXlsx,
+  saveInvoiceXlsx,
   getBillableOrders,
   loadInvoiceForOrder,
   parseAmount,
@@ -21,6 +21,7 @@ import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-the
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showConfirm, showToast } from '@/lib/alert';
+import { describeSavedFile } from '@/lib/folderSave';
 import { isoToGerman } from '@/lib/dateFormat';
 import {
   computeInvoiceTotals,
@@ -170,7 +171,8 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
     run('exporting', t('chefInvoice', 'exportFailed'), async () => {
       if (!form) return;
       await saveInvoice(form);
-      await downloadInvoiceXlsx(form);
+      const saved = await saveInvoiceXlsx(form);
+      showToast(describeSavedFile(saved, t('savedFile', 'savedToFolder'), t('savedFile', 'downloaded')));
     });
 
   const handleCreateSingle = () =>

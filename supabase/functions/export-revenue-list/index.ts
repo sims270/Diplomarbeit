@@ -25,6 +25,7 @@ import { corsHeaders, json } from "../_shared/cors.ts";
 import { internalError } from "../_shared/errors.ts";
 import { fetchAll } from "../_shared/fetch-all.ts";
 import { verifyBoss } from "../_shared/verify-boss.ts";
+import { INVALID_YEAR, readExportYear } from "../_shared/export-year.ts";
 
 interface OrderRow {
   id: string;
@@ -204,6 +205,12 @@ Deno.serve(async (req) => {
     return json({ error }, status ?? 401);
   }
 
+  // Je Jahr eine eigene Datei (_shared/export-year.ts).
+  const year = await readExportYear(req);
+  if (year === null) {
+    return json({ error: INVALID_YEAR }, 400);
+  }
+
   let orders: OrderRow[];
   let invoices: InvoiceRow[];
   let orderPrices: InvoiceRow[];
@@ -255,8 +262,11 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Nur die Fahrten des gewählten Jahres, nach demselben Datum wie in der
+  // Liste (Ladedatum, sonst Entladedatum, sonst Tag des Erledigens).
+  const yearPrefix = `${year}-`;
   const blocks = buildBlocks(
-    orders,
+    orders.filter((order) => tripDate(order)?.startsWith(yearPrefix)),
     prices,
     (platesResult.data ?? []) as PlateRow[],
   );

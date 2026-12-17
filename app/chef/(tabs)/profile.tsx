@@ -1,7 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { ActivityIndicator, Platform, StyleSheet, View, Text, ScrollView } from 'react-native';
 import { showAlert } from '@/lib/alert';
-import { ORDER_PDF_FOLDER_KEY } from '@/lib/orderPdfFile';
+import { INVOICE_FOLDER_KEY, LISTS_FOLDER_KEY } from '@/lib/folderSave';
+import { EXTERNAL_ORDER_PDF_FOLDER_KEY, ORDER_PDF_FOLDER_KEY } from '@/lib/orderPdfFile';
 import {
   chooseRememberedFolder,
   getRememberedFolderName,
@@ -29,16 +30,27 @@ export default function ChefProfileScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'profile' | 'settings'>('profile');
-  // Ordner für die Auftrags-PDFs auf diesem Laptop (lib/orderPdfFile.ts).
-  const [pdfFolder, setPdfFolder] = useState<string | null>(null);
+  // Ordner auf diesem Laptop: Auftrags-PDFs, Rechnungen, Listen
+  // (lib/folderSave.ts). Je Jahr legt die App darin einen Unterordner an.
+  const [folders, setFolders] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
-    getRememberedFolderName(ORDER_PDF_FOLDER_KEY).then(setPdfFolder);
+    for (const key of [
+      ORDER_PDF_FOLDER_KEY,
+      EXTERNAL_ORDER_PDF_FOLDER_KEY,
+      INVOICE_FOLDER_KEY,
+      LISTS_FOLDER_KEY,
+    ]) {
+      getRememberedFolderName(key).then((name) =>
+        setFolders((current) => ({ ...current, [key]: name }))
+      );
+    }
   }, []);
 
-  const handleChoosePdfFolder = async () => {
+  const handleChooseFolder = async (key: string) => {
     try {
-      setPdfFolder(await chooseRememberedFolder(ORDER_PDF_FOLDER_KEY));
+      const name = await chooseRememberedFolder(key);
+      setFolders((current) => ({ ...current, [key]: name }));
     } catch (error) {
       if (error instanceof SaveCancelledError) return;
       showAlert(t('common', 'error'), error instanceof Error ? error.message : '');
@@ -203,27 +215,49 @@ export default function ChefProfileScreen() {
             </View>
 
             {/* Nur im Browser: Am Handy gehen PDFs über das Teilen-Menü. */}
-            {Platform.OS === 'web' && (
-              <View style={styles.settingsSection}>
-                <Text style={styles.sectionTitle}>{t('orderPdf', 'folderTitle')}</Text>
-                {supportsRememberedFolder() ? (
-                  <>
-                    <Text style={styles.sectionDescription}>{t('orderPdf', 'folderDesc')}</Text>
-                    <Text style={styles.sectionDescription}>
-                      <MaterialIcons name="folder" size={15} />{' '}
-                      {pdfFolder ?? t('orderPdf', 'folderNone')}
-                    </Text>
-                    <FluidPressable style={styles.createButton} onPress={handleChoosePdfFolder}>
-                      <Text style={styles.createButtonText}>
-                        {t('orderPdf', pdfFolder ? 'folderChange' : 'folderChoose')}
+            {Platform.OS === 'web' &&
+              (
+                [
+                  [ORDER_PDF_FOLDER_KEY, t('orderPdf', 'folderTitle'), t('orderPdf', 'folderDesc')],
+                  [
+                    EXTERNAL_ORDER_PDF_FOLDER_KEY,
+                    t('orderPdf', 'externalFolderTitle'),
+                    t('orderPdf', 'externalFolderDesc'),
+                  ],
+                  [INVOICE_FOLDER_KEY, t('savedFile', 'invoiceFolderTitle'), t('savedFile', 'invoiceFolderDesc')],
+                  [LISTS_FOLDER_KEY, t('savedFile', 'listsFolderTitle'), t('savedFile', 'listsFolderDesc')],
+                ] as const
+              ).map(([key, title, description]) => (
+                <View key={key} style={styles.settingsSection}>
+                  <Text style={styles.sectionTitle}>{title}</Text>
+                  {supportsRememberedFolder() ? (
+                    <>
+                      <Text style={styles.sectionDescription}>{description}</Text>
+                      <Text style={styles.sectionDescription}>
+                        {t('savedFile', 'yearSubfolderHint')}
                       </Text>
-                    </FluidPressable>
-                  </>
-                ) : (
-                  <Text style={styles.sectionDescription}>{t('orderPdf', 'folderUnsupported')}</Text>
-                )}
-              </View>
-            )}
+                      <Text style={styles.sectionDescription}>
+                        <MaterialIcons name="folder" size={15} />{' '}
+                        {folders[key] ?? t('orderPdf', 'folderNone')}
+                      </Text>
+                      <FluidPressable
+                        style={styles.createButton}
+                        onPress={() => handleChooseFolder(key)}
+                      >
+                        <Text style={styles.createButtonText}>
+                          {t('orderPdf', folders[key] ? 'folderChange' : 'folderChoose')}
+                        </Text>
+                      </FluidPressable>
+                    </>
+                  ) : (
+                    <Text style={styles.sectionDescription}>
+                      {key === ORDER_PDF_FOLDER_KEY || key === EXTERNAL_ORDER_PDF_FOLDER_KEY
+                        ? t('orderPdf', 'folderUnsupported')
+                        : t('savedFile', 'folderUnsupported')}
+                    </Text>
+                  )}
+                </View>
+              ))}
           </>
         )}
       </ScrollView>

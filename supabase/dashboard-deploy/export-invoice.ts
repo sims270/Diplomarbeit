@@ -1103,15 +1103,32 @@ function dbFailure(cause: unknown): HttpError {
   return new HttpError(INTERNAL_ERROR_MESSAGE, 500);
 }
 
+/**
+ * Jahr der Belegnummer: späteste Entladung der Aufträge, ohne Entladedatum
+ * das Ladedatum, ohne beides das Rechnungsdatum.
+ */
+function invoiceYear(orders: OrderRow[], rechnungsdatum: string): number {
+  const latest = orders
+    .map((order) => order.unloading_date ?? order.loading_date ?? "")
+    .filter((date) => /^\d{4}-/.test(date))
+    .sort()
+    .pop();
+  return Number((latest ?? rechnungsdatum).slice(0, 4));
+}
+
 async function handleCreate(adminClient: SupabaseClient, orderIds: string[]) {
   const orders = await loadCompletedOrders(adminClient, orderIds);
 
   // Belegnummer und Positionen in einer Transaktion (siehe create_invoice):
   // scheitert eine Position, ist auch die Nummer nicht verbraucht.
+  // Die Nummer zählt im Jahr der Entladung, nicht im Jahr, in dem die
+  // Rechnung geschrieben wird: Eine Fahrt vom 30.12., verrechnet am 05.01.,
+  // bekommt noch eine Nummer des alten Jahres. Bei einer Sammelrechnung
+  // entscheidet die späteste Entladung.
   const rechnungsdatum = heuteInOesterreich();
   const { data: invoiceId, error } = await adminClient.rpc("create_invoice", {
     p_order_ids: orders.map((order) => order.id),
-    p_jahr: Number(rechnungsdatum.slice(0, 4)),
+    p_jahr: invoiceYear(orders, rechnungsdatum),
   });
 
   if (error) {

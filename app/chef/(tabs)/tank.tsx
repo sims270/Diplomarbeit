@@ -21,24 +21,13 @@ import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showToast } from '@/lib/alert';
 import { useRouter } from 'expo-router';
 import { type ComponentProps, useEffect, useState } from 'react';
+import { exportList, INVALID_YEAR, type ListKind } from '../../services/listExportService';
+import { describeSavedFile, LISTS_FOLDER_KEY } from '@/lib/folderSave';
 import {
-  exportTankEntries,
-  TANKLISTE_FILE_KEY,
-} from '../../services/tankEntryService';
-import { exportTravelCosts, REISEKOSTEN_FILE_KEY } from '../../services/travelCostService';
-import {
-  exportExternalProfitList,
-  exportRevenueList,
-  exportWeeklyRevenueList,
-  GEWINNLISTE_FILE_KEY,
-  UMSATZLISTE_2_FILE_KEY,
-  UMSATZLISTE_FILE_KEY,
-} from '../../services/revenueListService';
-import {
-  FileLockedError,
-  getRememberedFileName,
+  chooseRememberedFolder,
+  getRememberedFolderName,
   SaveCancelledError,
-  supportsRememberedFile,
+  supportsRememberedFolder,
 } from '@/lib/rememberedFile';
 import { getVehicles } from '../../services/licensePlateService';
 import { plateKey } from '@/lib/plateKey';
@@ -79,33 +68,18 @@ export default function ChefTankTabScreen() {
       .catch(() => setPlates([]));
   }, [refreshSignal]);
 
-  const [isExporting, setIsExporting] = useState(false);
-  // In welche Datei der Export schreibt — null, solange noch keine gewählt
-  // ist oder der Browser das Speichern in eine Datei nicht kann.
-  const [exportFileName, setExportFileName] = useState<string | null>(null);
-
-  // Dasselbe für die Umsatzliste — eigene Datei, eigener Ladezustand.
-  const [isExportingRevenue, setIsExportingRevenue] = useState(false);
-  const [revenueFileName, setRevenueFileName] = useState<string | null>(null);
-
-  // Und für die Umsatzliste 2.
-  const [isExportingWeekly, setIsExportingWeekly] = useState(false);
-  const [weeklyFileName, setWeeklyFileName] = useState<string | null>(null);
-
-  // Und für die Gewinnliste.
-  const [isExportingProfit, setIsExportingProfit] = useState(false);
-  const [profitFileName, setProfitFileName] = useState<string | null>(null);
-
-  // Und für die Reisekosten.
-  const [isExportingTravel, setIsExportingTravel] = useState(false);
-  const [travelFileName, setTravelFileName] = useState<string | null>(null);
+  // Je Jahr eine eigene Excel-Datei je Liste (app/services/listExportService.ts).
+  // Standard ist das laufende Jahr; im Jänner lässt sich so noch die Liste
+  // des Vorjahres fertig machen.
+  const [exportYear, setExportYear] = useState(() => new Date().getFullYear());
+  // Welche Liste gerade exportiert wird — null, wenn keine.
+  const [exportingKind, setExportingKind] = useState<ListKind | null>(null);
+  // Gewählter Listen-Ordner auf diesem Laptop; null, solange keiner gewählt
+  // ist oder der Browser das nicht kann.
+  const [listsFolder, setListsFolder] = useState<string | null>(null);
 
   useEffect(() => {
-    getRememberedFileName(REISEKOSTEN_FILE_KEY).then(setTravelFileName);
-    getRememberedFileName(GEWINNLISTE_FILE_KEY).then(setProfitFileName);
-    getRememberedFileName(UMSATZLISTE_2_FILE_KEY).then(setWeeklyFileName);
-    getRememberedFileName(TANKLISTE_FILE_KEY).then(setExportFileName);
-    getRememberedFileName(UMSATZLISTE_FILE_KEY).then(setRevenueFileName);
+    getRememberedFolderName(LISTS_FOLDER_KEY).then(setListsFolder);
   }, []);
 
   useEffect(() => {
@@ -114,110 +88,48 @@ export default function ChefTankTabScreen() {
     }
   }, [isLoading, isAuthenticated, router]);
 
-  // Direkt aus dem Klick heraus: Dateidialog und Erlaubnisabfrage zeigt der
+  // Direkt aus dem Klick heraus: Ordner-Dialog und Erlaubnisabfrage zeigt der
   // Browser nur unmittelbar nach einer Nutzeraktion (lib/rememberedFile.ts).
-  const handleExportTankliste = async (chooseNewFile = false) => {
-    setIsExporting(true);
+  const handleExport = async (kind: ListKind) => {
+    setExportingKind(kind);
     try {
-      const result = await exportTankEntries({ chooseNewFile });
-      if (result.savedTo === 'file') {
-        setExportFileName(result.fileName);
-        showToast(`${t('chefDashboard', 'exportSavedTo')} "${result.fileName}"`);
+      const saved = await exportList(kind, exportYear);
+      if (saved.savedTo === 'folder') {
+        // Beim ersten Export wurde der Ordner eben erst gewählt.
+        getRememberedFolderName(LISTS_FOLDER_KEY).then(setListsFolder);
       }
+      showToast(describeSavedFile(saved, t('savedFile', 'savedToFolder'), t('savedFile', 'downloaded')));
     } catch (error) {
       // Dialog weggeklickt — der Chef weiß, dass er abgebrochen hat.
       if (error instanceof SaveCancelledError) return;
-
+      const message = error instanceof Error ? error.message : '';
+      // INVALID_YEAR kann nur bei einem Programmfehler kommen: dann die
+      // allgemeine Meldung statt der Kennung.
       showAlert(
         t('common', 'error'),
-        error instanceof FileLockedError || error instanceof Error
-          ? error.message
-          : t('chefDashboard', 'exportTanklisteError')
+        message && message !== INVALID_YEAR ? message : t('chefDashboard', 'exportTanklisteError')
       );
     } finally {
-      setIsExporting(false);
+      setExportingKind(null);
     }
   };
 
-  const handleExportUmsatzliste = async (chooseNewFile = false) => {
-    setIsExportingRevenue(true);
+  const handleChooseListsFolder = async () => {
     try {
-      const result = await exportRevenueList({ chooseNewFile });
-      if (result.savedTo === 'file') {
-        setRevenueFileName(result.fileName);
-        showToast(`${t('chefDashboard', 'exportUmsatzlisteSavedTo')} "${result.fileName}"`);
-      }
+      setListsFolder(await chooseRememberedFolder(LISTS_FOLDER_KEY));
     } catch (error) {
       if (error instanceof SaveCancelledError) return;
-
-      showAlert(
-        t('common', 'error'),
-        error instanceof Error ? error.message : t('chefDashboard', 'exportTanklisteError')
-      );
-    } finally {
-      setIsExportingRevenue(false);
+      showAlert(t('common', 'error'), error instanceof Error ? error.message : '');
     }
   };
 
-  const handleExportUmsatzliste2 = async (chooseNewFile = false) => {
-    setIsExportingWeekly(true);
-    try {
-      const result = await exportWeeklyRevenueList({ chooseNewFile });
-      if (result.savedTo === 'file') {
-        setWeeklyFileName(result.fileName);
-        showToast(`${t('chefDashboard', 'exportUmsatzliste2SavedTo')} "${result.fileName}"`);
-      }
-    } catch (error) {
-      if (error instanceof SaveCancelledError) return;
-
-      showAlert(
-        t('common', 'error'),
-        error instanceof Error ? error.message : t('chefDashboard', 'exportTanklisteError')
-      );
-    } finally {
-      setIsExportingWeekly(false);
-    }
-  };
-
-  const handleExportGewinnliste = async (chooseNewFile = false) => {
-    setIsExportingProfit(true);
-    try {
-      const result = await exportExternalProfitList({ chooseNewFile });
-      if (result.savedTo === 'file') {
-        setProfitFileName(result.fileName);
-        showToast(`${t('chefDashboard', 'exportGewinnlisteSavedTo')} "${result.fileName}"`);
-      }
-    } catch (error) {
-      if (error instanceof SaveCancelledError) return;
-
-      showAlert(
-        t('common', 'error'),
-        error instanceof Error ? error.message : t('chefDashboard', 'exportTanklisteError')
-      );
-    } finally {
-      setIsExportingProfit(false);
-    }
-  };
-
-  const handleExportReisekosten = async (chooseNewFile = false) => {
-    setIsExportingTravel(true);
-    try {
-      const result = await exportTravelCosts({ chooseNewFile });
-      if (result.savedTo === 'file') {
-        setTravelFileName(result.fileName);
-        showToast(`${t('chefDashboard', 'exportReisekostenSavedTo')} "${result.fileName}"`);
-      }
-    } catch (error) {
-      if (error instanceof SaveCancelledError) return;
-
-      showAlert(
-        t('common', 'error'),
-        error instanceof Error ? error.message : t('chefDashboard', 'exportTanklisteError')
-      );
-    } finally {
-      setIsExportingTravel(false);
-    }
-  };
+  // Ab 2026 (Start der App) bis ins nächste Jahr, für Fahrten, die schon
+  // für Jänner geplant sind.
+  const currentYear = new Date().getFullYear();
+  const exportYears = Array.from(
+    { length: Math.max(1, currentYear + 1 - 2026 + 1) },
+    (_, i) => 2026 + i
+  );
 
   if (isLoading) {
     return (
@@ -268,30 +180,64 @@ export default function ChefTankTabScreen() {
 
           <View style={styles.exports}>
             <Text style={styles.exportsTitle}>{t('chefDashboard', 'exportsTitle')}</Text>
+            <View style={styles.exportOptions}>
+              <View style={styles.plateRow}>
+                <Text style={styles.exportOptionLabel}>{t('savedFile', 'yearLabel')}</Text>
+                {exportYears.map((year) => {
+                  const isActive = year === exportYear;
+                  return (
+                    <FluidPressable
+                      key={year}
+                      style={[styles.plateChip, isActive && styles.plateChipActive]}
+                      onPress={() => setExportYear(year)}
+                    >
+                      <Text style={[styles.plateChipText, isActive && styles.plateChipTextActive]}>
+                        {year}
+                      </Text>
+                    </FluidPressable>
+                  );
+                })}
+              </View>
+              {/* Nur wo der Browser in einen Ordner schreiben kann (Edge,
+                  Chrome am Computer). Sonst geht der Export in "Downloads". */}
+              {supportsRememberedFolder() && (
+                <View style={styles.exportFileRow}>
+                  <Text style={styles.exportFileText} numberOfLines={1}>
+                    <MaterialIcons name="folder" size={14} />{' '}
+                    {listsFolder
+                      ? `${listsFolder}/${exportYear}`
+                      : t('chefDashboard', 'exportNoFileShort')}
+                  </Text>
+                  <FluidPressable onPress={handleChooseListsFolder} disabled={exportingKind !== null}>
+                    <Text style={styles.exportFileLink}>{t('chefDashboard', 'exportChangeShort')}</Text>
+                  </FluidPressable>
+                </View>
+              )}
+            </View>
             <View style={styles.exportGrid}>
               <ExportTile
                 icon="local-gas-station"
                 title={t('chefDashboard', 'exportTanklisteName')}
                 description={t('chefDashboard', 'exportTanklisteDescription')}
-                isExporting={isExporting}
-                fileName={exportFileName}
-                onExport={handleExportTankliste}
+                isExporting={exportingKind === 'tankliste'}
+                disabled={exportingKind !== null}
+                onExport={() => handleExport('tankliste')}
               />
               <ExportTile
                 icon="bar-chart"
                 title={t('chefDashboard', 'exportUmsatzlisteName')}
                 description={t('chefDashboard', 'exportUmsatzlisteDescription')}
-                isExporting={isExportingRevenue}
-                fileName={revenueFileName}
-                onExport={handleExportUmsatzliste}
+                isExporting={exportingKind === 'umsatzliste'}
+                disabled={exportingKind !== null}
+                onExport={() => handleExport('umsatzliste')}
               />
               <ExportTile
                 icon="calendar-view-week"
                 title={t('chefDashboard', 'exportUmsatzliste2Name')}
                 description={t('chefDashboard', 'exportUmsatzliste2Description')}
-                isExporting={isExportingWeekly}
-                fileName={weeklyFileName}
-                onExport={handleExportUmsatzliste2}
+                isExporting={exportingKind === 'umsatzliste2'}
+                disabled={exportingKind !== null}
+                onExport={() => handleExport('umsatzliste2')}
                 openLabel={t('chefDashboard', 'exportUmsatzliste2Open')}
                 onOpen={() => router.push('/chef/week')}
               />
@@ -299,17 +245,17 @@ export default function ChefTankTabScreen() {
                 icon="trending-up"
                 title={t('chefDashboard', 'exportGewinnlisteName')}
                 description={t('chefDashboard', 'exportGewinnlisteDescription')}
-                isExporting={isExportingProfit}
-                fileName={profitFileName}
-                onExport={handleExportGewinnliste}
+                isExporting={exportingKind === 'gewinnliste'}
+                disabled={exportingKind !== null}
+                onExport={() => handleExport('gewinnliste')}
               />
               <ExportTile
                 icon="euro"
                 title={t('chefDashboard', 'exportReisekostenName')}
                 description={t('chefDashboard', 'exportReisekostenDescription')}
-                isExporting={isExportingTravel}
-                fileName={travelFileName}
-                onExport={handleExportReisekosten}
+                isExporting={exportingKind === 'reisekosten'}
+                disabled={exportingKind !== null}
+                onExport={() => handleExport('reisekosten')}
                 openLabel={t('chefDashboard', 'exportReisekostenOpen')}
                 onOpen={() => router.push('/chef/travel-costs')}
               />
@@ -416,13 +362,13 @@ function MonthPlateFilter({
   );
 }
 
-/** Eine Excel-Liste: wofür sie ist, der Export-Button und die gewählte Datei. */
+/** Eine Excel-Liste: wofür sie ist und der Export-Button. */
 function ExportTile({
   icon,
   title,
   description,
   isExporting,
-  fileName,
+  disabled,
   onExport,
   openLabel,
   onOpen,
@@ -431,8 +377,9 @@ function ExportTile({
   title: string;
   description: string;
   isExporting: boolean;
-  fileName: string | null;
-  onExport: (chooseNewFile?: boolean) => void;
+  /** Eine andere Liste wird gerade exportiert. */
+  disabled: boolean;
+  onExport: () => void;
   /** Optional ein zweiter Knopf, etwa zum Prüfen der Werte vor dem Export. */
   openLabel?: string;
   onOpen?: () => void;
@@ -454,9 +401,9 @@ function ExportTile({
       </View>
 
       <FluidPressable
-        style={[styles.exportButton, isExporting && styles.exportButtonDisabled]}
-        onPress={() => onExport()}
-        disabled={isExporting}
+        style={[styles.exportButton, disabled && styles.exportButtonDisabled]}
+        onPress={onExport}
+        disabled={disabled}
       >
         {isExporting ? (
           <ActivityIndicator size="small" color={c.onTint} />
@@ -475,21 +422,6 @@ function ExportTile({
         </FluidPressable>
       ) : null}
 
-      {/* Nur wo der Browser direkt in eine Datei schreiben kann (Edge,
-          Chrome am Computer). Sonst gibt es nichts zu wählen, der Export
-          geht wie bisher in "Downloads". */}
-      {supportsRememberedFile() && (
-        <View style={styles.exportFileRow}>
-          <Text style={styles.exportFileText} numberOfLines={1}>
-            {fileName ?? t('chefDashboard', 'exportNoFileShort')}
-          </Text>
-          {fileName && (
-            <FluidPressable onPress={() => onExport(true)} disabled={isExporting}>
-              <Text style={styles.exportFileLink}>{t('chefDashboard', 'exportChangeShort')}</Text>
-            </FluidPressable>
-          )}
-        </View>
-      )}
     </View>
   );
 }
@@ -617,6 +549,16 @@ const createStyles = (theme: AppTheme) => {
       marginTop: -Spacing.xs,
     },
     exportOpenButtonText: u.tintedButtonText,
+    exportOptions: {
+      gap: Spacing.xs,
+      marginBottom: Spacing.sm,
+    },
+    exportOptionLabel: {
+      ...Typography.subhead,
+      color: c.textSecondary,
+      alignSelf: 'center',
+      marginRight: Spacing.xs,
+    },
     exportFileRow: {
       flexDirection: 'row',
       justifyContent: 'space-between',

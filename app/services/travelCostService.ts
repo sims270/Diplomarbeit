@@ -1,8 +1,6 @@
 import { fetchAll } from '@/lib/fetchAll';
-import { saveToRememberedFile, supportsRememberedFile } from '@/lib/rememberedFile';
 import { supabase } from '@/lib/supabase';
 import type { TravelCostAmounts, TravelCostRate, TravelCostSegments } from '@/lib/travelCosts';
-import { Platform } from 'react-native';
 
 /**
  * Reisekosten der eigenen Fahrer — der digitale Ersatz für den Zettel
@@ -200,80 +198,4 @@ export function travelCostEditDeadline(entry: TravelCostEntry): Date {
 
 export function isTravelCostEditableByDriver(entry: TravelCostEntry, now = new Date()): boolean {
   return now.getTime() < travelCostEditDeadline(entry).getTime();
-}
-
-// --- Excel-Export (wie die Tankliste, siehe tankEntryService.ts) ----------------
-
-const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-
-/** Unter diesem Schlüssel merkt sich der Browser die Datei des Chefs. */
-export const REISEKOSTEN_FILE_KEY = 'reisekosten';
-
-async function fetchTravelCostsXlsx(): Promise<Blob> {
-  const { data, error } = await supabase.functions.invoke('export-travel-costs', {
-    method: 'POST',
-  });
-
-  if (error) {
-    const response = (error as { context?: unknown }).context;
-    if (response instanceof Response) {
-      const body = await response.clone().json().catch(() => null);
-      if (body?.error) throw new Error(String(body.error));
-    }
-    if (error.name === 'FunctionsFetchError') {
-      throw new Error(
-        'Die Edge Function "export-travel-costs" ist nicht erreichbar. ' +
-          'Sie muss einmalig im Supabase-Dashboard angelegt werden.'
-      );
-    }
-    throw new Error(error.message ?? 'Export fehlgeschlagen.');
-  }
-
-  if (!(data instanceof Blob)) {
-    const message =
-      data && typeof data === 'object' && 'error' in data
-        ? String((data as { error: unknown }).error)
-        : 'Unerwartete Antwort vom Server.';
-    throw new Error(message);
-  }
-
-  return data.slice(0, data.size, XLSX_MIME);
-}
-
-/**
- * Reisekosten aller Fahrer als Excel, ein Blatt je Fahrer und Monat. In Edge
- * und Chrome wird die einmal gewählte Datei jedes Mal überschrieben, sonst
- * ein Download. Direkt aus dem Klick heraus aufrufen (Dateidialog).
- */
-export async function exportTravelCosts(
-  options: { chooseNewFile?: boolean } = {}
-): Promise<{ savedTo: 'file' | 'download'; fileName: string }> {
-  if (Platform.OS !== 'web') {
-    throw new Error('Der Excel-Export steht im Web-Dashboard zur Verfügung. Bitte dort herunterladen.');
-  }
-
-  if (supportsRememberedFile()) {
-    const fileName = await saveToRememberedFile({
-      key: REISEKOSTEN_FILE_KEY,
-      suggestedName: 'Reisekosten.xlsx',
-      mimeType: XLSX_MIME,
-      extension: '.xlsx',
-      description: 'Excel-Tabelle',
-      produce: fetchTravelCostsXlsx,
-      chooseNew: options.chooseNewFile,
-    });
-    return { savedTo: 'file', fileName };
-  }
-
-  const blob = await fetchTravelCostsXlsx();
-  const url = URL.createObjectURL(blob);
-  const fileName = `Reisekosten_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-  return { savedTo: 'download', fileName };
 }
