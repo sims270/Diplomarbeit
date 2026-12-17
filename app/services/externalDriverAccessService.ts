@@ -273,6 +273,33 @@ export function neededExpiresOn(
 /** Fehlerkennung aus get-external-driver-password: Schlüssel passt nicht. */
 export const PASSWORD_UNREADABLE = 'EXTERNAL_PASSWORD_UNREADABLE';
 
+type AccessErrorKey =
+  | 'passwordUnreadable'
+  | 'usernameTakenServer'
+  | 'noFreeUsername'
+  | 'passwordKeyMissing';
+
+// Feste Kennungen der Edge Functions → Text in translations.externalAccess.
+const ACCESS_ERROR_KEYS: Record<string, AccessErrorKey> = {
+  [PASSWORD_UNREADABLE]: 'passwordUnreadable',
+  USERNAME_TAKEN: 'usernameTakenServer',
+  NO_FREE_USERNAME: 'noFreeUsername',
+  EXTERNAL_PASSWORD_KEY_MISSING: 'passwordKeyMissing',
+};
+
+/**
+ * Meldung für einen Fehler beim Anlegen oder Ändern eines Zugangs: bekannte
+ * Kennungen übersetzt, sonst der Text, den die Function geschickt hat.
+ */
+export function accessErrorMessage(
+  error: unknown,
+  translate: (key: AccessErrorKey | 'actionFailed') => string
+): string {
+  if (!(error instanceof Error) || !error.message) return translate('actionFailed');
+  const key = ACCESS_ERROR_KEYS[error.message];
+  return key ? translate(key) : error.message;
+}
+
 /**
  * Das gespeicherte Passwort eines Zugangs, zum Teilen eines Auftrags. In der
  * Datenbank steht es verschlüsselt und ist für keinen Client lesbar; nur die

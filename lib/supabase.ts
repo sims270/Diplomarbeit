@@ -17,7 +17,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // Testauftrag oder eine Rechnung, im echten Betrieb und verbraucht dort
 // Belegnummern. Fertige Builds (Vercel, Production wie Preview) haben
 // __DEV__ = false und sind davon nicht betroffen. Die Ref ist öffentlich, sie
-// steht ohnehin in jedem ausgelieferten Bundle. Siehe PLAN_TESTUMGEBUNG.md.
+// steht ohnehin in jedem ausgelieferten Bundle.
 const TEST_PROJECT_REF = "xwygtudluxcxrdhupcfw";
 
 if (__DEV__ && new URL(supabaseUrl).hostname !== `${TEST_PROJECT_REF}.supabase.co`) {

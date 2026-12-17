@@ -1,6 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useAuth } from '@/app/context/AuthContext';
 import {
+  accessErrorMessage,
   assignOrder,
   checkNewAccess,
   createAccess,
@@ -190,8 +191,11 @@ export default function NewExternalOrderScreen() {
       } catch (error) {
         // Der Auftrag steht schon. Nicht auf diesem Bildschirm bleiben —
         // ein zweites Speichern legte ihn doppelt an.
-        const message = error instanceof Error ? `\n\n${error.message}` : '';
-        showAlert(t('common', 'error'), `${t('externalAccess', 'orderSavedAccessFailed')}${message}`);
+        const message = accessErrorMessage(error, (key) => t('externalAccess', key));
+        showAlert(
+          t('common', 'error'),
+          `${t('externalAccess', 'orderSavedAccessFailed')}\n\n${message}`
+        );
       }
     }
 

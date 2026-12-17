@@ -1405,6 +1405,12 @@ export const translations = {
       loadingNumberLabel: 'Referenznummer',
       cargoDescriptionLabel: 'Ladegut',
       vehicleTypeLabel: 'Transportmittel',
+      usernameTakenServer:
+        'Dieser Benutzername ist schon vergeben, etwa von einem eigenen Fahrer, einem Chef oder einem früheren Konto. Bitte einen anderen Benutzernamen wählen.',
+      noFreeUsername:
+        'Für diesen Namen wurde kein freier Benutzername gefunden. Bitte selbst einen Benutzernamen eintragen.',
+      passwordKeyMissing:
+        'Der Zugang wurde nicht angelegt: Im Supabase-Projekt fehlt das Secret EXTERNAL_PASSWORD_KEY oder es ist ungültig (32 Bytes in Base64).',
       licensePlateLabel: 'Kennzeichen',
       driverNameLabel: 'Fahrer',
       saveDriverButton: 'Kennzeichen & Fahrer speichern',
@@ -2984,6 +2990,12 @@ export const translations = {
       deleteButton: 'Delete',
       deleteConfirmTitle: 'Delete file?',
       deleteConfirmMessage: 'will be permanently deleted.',
+      usernameTakenServer:
+        'This username is already taken, e.g. by one of your own drivers, a boss or an earlier account. Please choose a different username.',
+      noFreeUsername:
+        'No free username was found for this name. Please enter a username yourself.',
+      passwordKeyMissing:
+        'The access was not created: the secret EXTERNAL_PASSWORD_KEY is missing or invalid in the Supabase project (32 bytes in Base64).',
       deleteConfirmCancel: 'Cancel',
       deleteFailed: 'Could not delete the file',
       visibleAfterCompletion:

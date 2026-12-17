@@ -6,7 +6,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTranslation } from '@/hooks/use-translation';
 
 // Expo backt EXPO_PUBLIC_* beim Build ins Bundle ein. In Vercel ist der Wert
-// nur für Preview und Development gesetzt (siehe PLAN_TESTUMGEBUNG.md), auf
+// nur für Preview und Development gesetzt (siehe CLAUDE.md, „Umgebungen“), auf
 // lsc-itsolutions.net fehlt er. Dort erscheint das Banner deshalb nie.
 const IS_TEST_ENVIRONMENT = process.env.EXPO_PUBLIC_APP_ENV === 'test';
 

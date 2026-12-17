@@ -63,8 +63,7 @@ Fuhrunternehmen — Aufträge, Fahrer, Fuhrpark, Tankliste, Rechnungen, plus
   nicht pausiert (bisher nur das Echtprojekt).
 
 ## Umgebungen (Echtbetrieb und Test)
-Das Unternehmen arbeitet produktiv; getestet wird getrennt davon. Details und offene
-Punkte: `PLAN_TESTUMGEBUNG.md`.
+Das Unternehmen arbeitet produktiv; getestet wird getrennt davon.
 
 | | Echtbetrieb | Test |
 |---|---|---|
@@ -81,7 +80,7 @@ Punkte: `PLAN_TESTUMGEBUNG.md`.
   oben „TESTUMGEBUNG“.
 - **Testdaten:** `npm run seed:test` (`scripts/seed-test.mjs`) löscht alles im
   Test-Projekt und legt Testkonten `testchef`, `testfahrer1`, `testfahrer2`, `testfremd`
-  samt Daten neu an. Zugangsdaten nur lokal in `.env.test.local`. Läuft nur, wenn die
+  samt Daten neu an. Zugangsdaten nur lokal in `.env.test.local`. **Auf dem Mac** liegt sie in `scripts/.env.test.local`: Im Projektstamm hat Metro sie dort beim Dev-Start als JavaScript gebündelt und ist abgebrochen. Läuft nur, wenn die
   Tabelle `public.test_environment_marker` existiert, die es bewusst nur im Test-Projekt
   gibt (in keiner Migration).
 - **Schema abgleichen:** `supabase/test-setup/02–04_*.sql` in beiden Projekten

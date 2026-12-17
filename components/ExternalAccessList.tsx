@@ -1,4 +1,5 @@
 import {
+  accessErrorMessage,
   checkNewAccess,
   createAccess,
   deleteAccess,
@@ -125,9 +126,10 @@ export function ExternalAccessList() {
       resetCreateForm();
       setCredentials(created);
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : t('externalAccess', 'actionFailed');
-      showAlert(t('common', 'error'), message);
+      showAlert(
+        t('common', 'error'),
+        accessErrorMessage(error, (key) => t('externalAccess', key))
+      );
     } finally {
       setIsCreateBusy(false);
       await load();

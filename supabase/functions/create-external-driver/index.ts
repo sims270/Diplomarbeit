@@ -81,11 +81,8 @@ async function createAuthUser(
       throw new Error(error?.message ?? "Could not create user");
     }
   }
-  throw new UsernameTakenError(
-    allowNumbering
-      ? "Kein freier Benutzername gefunden"
-      : `Der Benutzername „${base}“ ist schon vergeben`
-  );
+  // Die Meldung ist eine feste Kennung, die App übersetzt sie.
+  throw new UsernameTakenError(allowNumbering ? "NO_FREE_USERNAME" : "USERNAME_TAKEN");
 }
 
 Deno.serve(async (req) => {
@@ -139,7 +136,10 @@ Deno.serve(async (req) => {
   try {
     key = await loadPasswordKey();
   } catch (keyError) {
-    return internalError("create-external-driver", keyError);
+    // Ein Einrichtungsfehler im Projekt, kein Datenbankfehler: als feste
+    // Kennung melden, damit man in der App sieht, was zu tun ist.
+    console.error("[create-external-driver]", keyError);
+    return json({ error: "EXTERNAL_PASSWORD_KEY_MISSING" }, 500);
   }
 
   let created: { userId: string; username: string };
@@ -148,8 +148,10 @@ Deno.serve(async (req) => {
       ? await createAuthUser(adminClient, username, password, false)
       : await createAuthUser(adminClient, baseUsername(label), password, true);
   } catch (createError) {
+    // Erwartet, etwa wenn ein eigener Fahrer, ein Chef oder ein liegen
+    // gebliebenes Konto den Namen schon hat: kein interner Fehler.
     if (createError instanceof UsernameTakenError) {
-      return internalError("create-external-driver", createError);
+      return json({ error: createError.message }, 409);
     }
     return internalError("create-external-driver", createError);
   }

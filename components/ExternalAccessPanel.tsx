@@ -1,4 +1,5 @@
 import {
+  accessErrorMessage,
   assignOrder,
   checkNewAccess,
   createAccess,
@@ -8,7 +9,6 @@ import {
   getAccesses,
   getAccessPassword,
   getAssignedAccessId,
-  PASSWORD_UNREADABLE,
   resetAccessPassword,
   suggestExpiresOn,
   suggestUsername,
@@ -99,11 +99,9 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
     try {
       await action();
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : t('externalAccess', 'actionFailed');
       showAlert(
         t('common', 'error'),
-        message === PASSWORD_UNREADABLE ? t('externalAccess', 'passwordUnreadable') : message
+        accessErrorMessage(error, (key) => t('externalAccess', key))
       );
     } finally {
       setIsBusy(false);

@@ -3,7 +3,7 @@
 //
 //   npm run seed:test
 //
-// Zugangsdaten nur lokal in .env.test.local (steht in .gitignore):
+// Zugangsdaten nur lokal in .env.test.local, auf dem Mac in scripts/.env.test.local (steht in .gitignore):
 //   TEST_SUPABASE_URL=https://<test-ref>.supabase.co
 //   TEST_SUPABASE_SECRET_KEY=sb_secret_...   (Secret key des TEST-Projekts)
 //   TEST_ACCOUNT_PASSWORD=...                (mind. 6 Zeichen, für alle Testkonten)
@@ -25,7 +25,7 @@ const password = process.env.TEST_ACCOUNT_PASSWORD;
 
 if (!url || !secretKey || !password) {
   fail(
-    "TEST_SUPABASE_URL, TEST_SUPABASE_SECRET_KEY und TEST_ACCOUNT_PASSWORD müssen in .env.test.local stehen."
+    "TEST_SUPABASE_URL, TEST_SUPABASE_SECRET_KEY und TEST_ACCOUNT_PASSWORD müssen in .env.test.local stehen (auf dem Mac: scripts/.env.test.local)."
   );
 }
 if (password.length < 6) {
