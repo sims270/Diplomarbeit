@@ -29,7 +29,7 @@ import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showConfirm, showToast } from '@/lib/alert';
 import { describeSavedPdf } from '@/lib/orderPdfFile';
-import { offerAccessExtension } from '@/lib/offerAccessExtension';
+import { extendAccessForOrder } from '@/lib/extendAccessForOrder';
 import { timestampToGerman } from '@/lib/dateFormat';
 import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -83,9 +83,7 @@ export default function EditExternalOrderScreen() {
 
     // Entladung nach hinten verschoben, obwohl schon ein fremder Fahrer
     // zugewiesen ist: Reicht sein Zugang nicht mehr, wie beim Zuweisen
-    // fragen. Nur wenn sich das Datum geändert hat — sonst käme die Frage
-    // nach "Nicht jetzt" bei jedem Speichern wieder. Der Dialog liegt über
-    // allen Bildschirmen und bleibt nach router.back() stehen.
+    // verlängern.
     const lastUnloading = (o: ExternalOrder) => o.unloadingDateUntil || o.unloadingDate;
     if (
       order &&
@@ -96,7 +94,7 @@ export default function EditExternalOrderScreen() {
       const userId = updated.assignedExternalUserId;
       getAccesses()
         .then((accesses) =>
-          offerAccessExtension(
+          extendAccessForOrder(
             accesses.find((access) => access.userId === userId),
             updated,
             t

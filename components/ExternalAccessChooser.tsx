@@ -2,7 +2,6 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {
   checkNewAccess,
   type ExternalAccess,
-  neededExpiresOn,
 } from '@/app/services/externalDriverAccessService';
 import { DateField } from '@/components/DateField';
 import { BlurSurface } from '@/components/fluid/BlurSurface';
@@ -32,12 +31,6 @@ interface ExternalAccessChooserProps {
   onUsernameChange: (username: string) => void;
   expiresOn: string;
   onExpiresOnChange: (expiresOn: string) => void;
-  /**
-   * Entladung des Auftrags: Zugänge, die nicht bis eine Woche danach gelten,
-   * werden schon in der Auswahl als zu kurz markiert — nicht erst nach dem
-   * Zuweisen (lib/offerAccessExtension.ts).
-   */
-  orderUnloading?: { unloadingDate: string; unloadingDateUntil?: string };
 }
 
 export function formatAccess(access: ExternalAccess, validUntil: string): string {
@@ -70,7 +63,6 @@ export function ExternalAccessChooser({
   onUsernameChange,
   expiresOn,
   onExpiresOnChange,
-  orderUnloading,
 }: ExternalAccessChooserProps) {
   const styles = useThemedStyles(createStyles);
   const { c, scheme } = useAppTheme();
@@ -82,19 +74,6 @@ export function ExternalAccessChooser({
   const selected = accesses.find((access) => access.userId === choice);
   const validUntil = t('externalAccess', 'validUntil');
   const check = checkNewAccess(label, username, existingAccesses);
-  // "Zu kurz für diesen Auftrag, sollte bis … gelten" oder null.
-  const tooShortText = (access: ExternalAccess) => {
-    if (!orderUnloading) return null;
-    const needed = neededExpiresOn(
-      access,
-      orderUnloading.unloadingDate,
-      orderUnloading.unloadingDateUntil
-    );
-    return needed
-      ? t('externalAccess', 'tooShortForOrder').replace('{date}', isoToGerman(needed))
-      : null;
-  };
-  const selectedTooShort = selected ? tooShortText(selected) : null;
 
   const pick = (value: string) => {
     onChoiceChange(value);
@@ -114,11 +93,6 @@ export function ExternalAccessChooser({
           </Text>
           <Text style={styles.selectChevron}>▾</Text>
         </FluidPressable>
-      ) : null}
-      {selectedTooShort ? (
-        <Text style={styles.problem}>
-          {selectedTooShort} {t('externalAccess', 'tooShortExtendHint')}
-        </Text>
       ) : null}
 
       {isNew ? (
@@ -193,18 +167,14 @@ export function ExternalAccessChooser({
                   <Text style={styles.optionText}>{t('externalAccess', 'newAccessOption')}</Text>
                 </FluidPressable>
               }
-              renderItem={({ item }) => {
-                const tooShort = tooShortText(item);
-                return (
-                  <FluidPressable style={styles.option} onPress={() => pick(item.userId)}>
-                    <Text style={styles.optionText}>{item.label}</Text>
-                    <Text style={styles.optionSubtext}>
-                      {`${item.username} · ${validUntil} ${isoToGerman(item.expiresOn)}`}
-                    </Text>
-                    {tooShort ? <Text style={styles.optionProblem}>{tooShort}</Text> : null}
-                  </FluidPressable>
-                );
-              }}
+              renderItem={({ item }) => (
+                <FluidPressable style={styles.option} onPress={() => pick(item.userId)}>
+                  <Text style={styles.optionText}>{item.label}</Text>
+                  <Text style={styles.optionSubtext}>
+                    {`${item.username} · ${validUntil} ${isoToGerman(item.expiresOn)}`}
+                  </Text>
+                </FluidPressable>
+              )}
             />
           </View>
         </View>
@@ -248,9 +218,5 @@ const createStyles = (theme: AppTheme) => {
     option: u.option,
     optionText: u.optionText,
     optionSubtext: u.optionSubtext,
-    optionProblem: {
-      ...u.optionSubtext,
-      color: c.danger,
-    },
   });
 };

@@ -9,6 +9,7 @@ import { useAuth } from '@/app/context/AuthContext';
 import { useTranslation } from '@/hooks/use-translation';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { countCarrierInvoicesToReview } from '../../services/carrierInvoiceService';
 import { getBilledOrderIds } from '../../services/invoiceService';
 import { getAllOrders, type Order, ownOrderTileStatus } from '../../services/orderService';
 import {
@@ -38,6 +39,8 @@ export default function ChefDashboardScreen() {
   const [externalOrders, setExternalOrders] = useState<ExternalOrder[]>([]);
   // Verrechnete Aufträge für das Abzeichen in der Liste unten.
   const [billedIds, setBilledIds] = useState<Set<string>>(new Set());
+  // Hochgeladene Frächter-Rechnungen, die noch zu prüfen sind.
+  const [carrierInvoiceCount, setCarrierInvoiceCount] = useState(0);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   // Ohne diesen Merker stünden bei einem Ladefehler alle Kacheln auf 0, und
   // der Chef könnte "nichts offen" nicht von "nicht geladen" unterscheiden.
@@ -129,8 +132,9 @@ export default function ChefDashboardScreen() {
     try {
       setOrders(await getAllOrders());
       setExternalOrders(await getAllExternalOrders());
-      // Fehlt das, fehlt nur das Abzeichen.
+      // Fehlt das, fehlt nur das Abzeichen bzw. die Zahl am Knopf.
       setBilledIds(await getBilledOrderIds().catch(() => new Set<string>()));
+      setCarrierInvoiceCount(await countCarrierInvoicesToReview().catch(() => 0));
       setLoadFailed(false);
     } catch {
       // Das restliche Dashboard bleibt bedienbar, oben steht ein Hinweis.
@@ -249,6 +253,12 @@ export default function ChefDashboardScreen() {
               </FluidPressable>
               <FluidPressable style={styles.addButton} onPress={() => router.push('/chef/invoices')}>
                 <Text style={styles.addButtonText}>{t('invoices', 'dashboardButton')}</Text>
+              </FluidPressable>
+              <FluidPressable style={styles.addButton} onPress={() => router.push('/chef/carrier-invoices')}>
+                <Text style={styles.addButtonText}>
+                  {t('carrierInvoices', 'title')}
+                  {carrierInvoiceCount > 0 ? ` (${carrierInvoiceCount})` : ''}
+                </Text>
               </FluidPressable>
             </View>
           </View>

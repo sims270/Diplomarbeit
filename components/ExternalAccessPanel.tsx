@@ -27,8 +27,8 @@ import { type ExternalOrder, reserveExternalOrderNr } from '@/app/services/exter
 import { loginUrl, openEmailDraft } from '@/lib/credentialsEmail';
 import { describeSavedPdf, type SavedPdf } from '@/lib/orderPdfFile';
 import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
-import { isoToGerman } from '@/lib/dateFormat';
-import { offerAccessExtension } from '@/lib/offerAccessExtension';
+import { formatDateRange, isoToGerman } from '@/lib/dateFormat';
+import { extendAccessForOrder } from '@/lib/extendAccessForOrder';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
@@ -130,11 +130,12 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
         // (20261210150000_order_nr_on_assign.sql), mit ihr entsteht jetzt
         // das PDF — direkt nach dem Klick, wegen des Ordner-Dialogs.
         const assignedOrder = await assignOrder(orderId, effectiveChoice);
-        await savePdf(assignedOrder);
-        offerAccessExtension(chosen, { unloadingDate, unloadingDateUntil }, t, () => {
-          load();
-          onChanged?.();
-        });
+        try {
+          await savePdf(assignedOrder);
+        } finally {
+          // Zugewiesen ist schon, auch wenn das PDF scheitert.
+          await extendAccessForOrder(chosen, { unloadingDate, unloadingDateUntil }, t);
+        }
       });
       return;
     }
@@ -194,21 +195,28 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
   };
 
   /**
-   * Öffnet in Outlook eine Mail mit Auftragsnummer und Zugangsdaten und sagt
-   * dem Chef danach, wo die PDF liegt — anhängen muss er sie selbst, über
-   * einen mailto-Link geht das nicht.
+   * Öffnet in Outlook eine Mail mit den Eckdaten, dem Link zur App und den
+   * Zugangsdaten und sagt dem Chef danach, wo die PDF liegt. Bewusst ohne
+   * Aufforderung, sie anzuhängen: Der Frächter lädt sie in der App herunter
+   * und landet so dort, wo er auch CMR und Rechnung hochlädt.
    */
   const sendOrderEmail = async (creds: AccessCredentials, saved: SavedPdf | null) => {
-    const link = loginUrl();
-    const body = [
-      t('externalAccess', 'shareOrderIntro').replace('{orderNr}', orderNr),
-      '',
-      t('externalAccess', 'shareMessage')
-        .replace('{username}', creds.username)
-        .replace('{password}', creds.password)
-        .replace('{expiresOn}', isoToGerman(creds.expiresOn)),
-      `${t('externalAccess', 'shareOrderLogin')} ${link}`,
-    ].join('\n');
+    // Über mailto geht nur reiner Text. Gliederung deshalb über Großschreibung
+    // und Leerzeilen; der Link steht allein in der Zeile, damit er auffällt und
+    // Outlook ihn anklickbar macht. Kurz halten: Windows kürzt lange mailto-Links.
+    const stop = (date: string, until: string, company: string) =>
+      [formatDateRange(date, until), company].filter(Boolean).join(', ') || '—';
+    const body = t('externalAccess', 'shareOrderBody')
+      .replace('{orderNr}', () => orderNr)
+      .replace('{loading}', () =>
+        stop(order.loadingDate, order.loadingDateUntil, order.loadingCompany)
+      )
+      .replace('{unloading}', () => stop(unloadingDate, unloadingDateUntil, order.unloadingCompany))
+      .replace('{link}', () => loginUrl())
+      .replace('{username}', () => creds.username)
+      // Als Funktion: "$&" im Passwort wäre sonst ein Platzhalter von replace.
+      .replace('{password}', () => creds.password)
+      .replace('{expiresOn}', () => isoToGerman(creds.expiresOn));
 
     const opened = await openEmailDraft(
       t('externalAccess', 'shareOrderSubject').replace('{orderNr}', orderNr),
@@ -219,10 +227,10 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
       return;
     }
     if (saved) {
-      // Dialog statt Hinweis: attachHint ist eine Anleitung, die man lesen muss.
+      // Dialog statt Toast: Outlook liegt davor, ein Toast wäre schon wieder weg.
       showAlert(
         t('common', 'success'),
-        `${describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded'))}\n\n${t('orderPdf', 'attachHint')}`
+        describeSavedPdf(saved, t('orderPdf', 'savedToFolder'), t('orderPdf', 'downloaded'))
       );
     }
   };
@@ -401,7 +409,6 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
             onUsernameChange={setUsername}
             expiresOn={effectiveExpiresOn}
             onExpiresOnChange={setExpiresOn}
-            orderUnloading={{ unloadingDate, unloadingDateUntil }}
           />
           <FluidPressable
             style={[styles.assignButton, isBusy && styles.disabled]}

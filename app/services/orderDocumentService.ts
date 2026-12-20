@@ -30,7 +30,7 @@ export interface OrderDocument {
 // Storage-Schlüssel vertragen keine Umlaute, Leerzeichen oder Slashes —
 // alles andere als das hier würde entweder abgelehnt oder verschöbe die
 // Datei in einen Unterordner und damit an den Policies vorbei.
-function toStorageName(fileName: string): string {
+export function toStorageName(fileName: string): string {
   const cleaned = fileName
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -64,7 +64,7 @@ export async function listOrderDocuments(orderId: string): Promise<OrderDocument
 
 // Im Web liefert der Picker das File-Objekt gleich mit; nativ steht dort
 // eine file://-URL, deren Inhalt fetch() als Blob zurückgibt.
-async function toUploadBody(file: PickedFile): Promise<Blob> {
+export async function toUploadBody(file: PickedFile): Promise<Blob> {
   if (file.file) return file.file;
   return await (await fetch(file.uri)).blob();
 }

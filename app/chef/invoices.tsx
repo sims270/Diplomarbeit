@@ -228,10 +228,15 @@ export default function InvoicesScreen() {
           />
         }
       >
-        {/* Wie die Rechnungen der Hauptkunden aussehen (Nummernzeilen usw.). */}
-        <FluidPressable style={styles.templatesLink} onPress={() => router.push('/chef/invoice-templates')}>
-          <Text style={styles.templatesLinkText}>{t('invoiceTemplates', 'link')}</Text>
-        </FluidPressable>
+        {/* Rechnungen an uns, und wie die der Hauptkunden aussehen (Nummernzeilen usw.). */}
+        <View style={styles.links}>
+          <FluidPressable style={styles.templatesLink} onPress={() => router.push('/chef/carrier-invoices')}>
+            <Text style={styles.templatesLinkText}>{t('carrierInvoices', 'title')}</Text>
+          </FluidPressable>
+          <FluidPressable style={styles.templatesLink} onPress={() => router.push('/chef/invoice-templates')}>
+            <Text style={styles.templatesLinkText}>{t('invoiceTemplates', 'link')}</Text>
+          </FluidPressable>
+        </View>
 
         <View style={styles.tabs}>
           <FluidPressable
@@ -258,11 +263,6 @@ export default function InvoicesScreen() {
               {t('invoices', 'tabCreated')} ({visibleInvoices.length})
             </Text>
           </FluidPressable>
-        </View>
-
-        <OrderPeriodFilter period={period} onChange={setPeriod} />
-
-        {isOfflineMode ? (
           <FluidPressable
             style={[styles.tab, tab === 'received' && styles.tabActive]}
             onPress={() => setTab('received')}
@@ -271,6 +271,11 @@ export default function InvoicesScreen() {
               {t('creditNote', 'tabReceived')} ({visibleReceived.length})
             </Text>
           </FluidPressable>
+        </View>
+
+        <OrderPeriodFilter period={period} onChange={setPeriod} />
+
+        {isOfflineMode ? (
           <Text style={styles.errorText}>{t('common', 'offlineModeHint')}</Text>
         ) : isLoading ? (
           <ActivityIndicator style={styles.loading} color={c.tint} />
@@ -307,11 +312,6 @@ export default function InvoicesScreen() {
               {creditGroups.map(([company, orders]) => renderGroup(company, orders, false))}
             </>
           )
-        ) : visibleInvoices.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyStateText}>
-              {period === ALL_PERIOD
-                ? t('invoices', 'createdEmpty')
         ) : tab === 'received' ? (
           visibleReceived.length === 0 ? (
             <View style={styles.emptyState}>
@@ -348,6 +348,11 @@ export default function InvoicesScreen() {
               ))}
             </View>
           )
+        ) : visibleInvoices.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyStateText}>
+              {period === ALL_PERIOD
+                ? t('invoices', 'createdEmpty')
                 : t('invoices', 'periodEmpty')}
             </Text>
           </View>
@@ -399,8 +404,13 @@ const createStyles = (theme: AppTheme) => {
   return StyleSheet.create({
     container: u.screen,
     content: u.column,
+    links: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'flex-end',
+      columnGap: Spacing.lg,
+    },
     templatesLink: {
-      alignSelf: 'flex-end',
       paddingVertical: Spacing.xs,
       marginBottom: Spacing.xs,
     },
@@ -411,6 +421,7 @@ const createStyles = (theme: AppTheme) => {
     },
     tabs: {
       ...u.segmented,
+      flexWrap: 'wrap',
       marginBottom: Spacing.md,
     },
     // Vier Reiter: am Laptop nebeneinander, am Handy zwei mal zwei.
@@ -422,7 +433,6 @@ const createStyles = (theme: AppTheme) => {
       ...u.hint,
       marginBottom: Spacing.md,
     },
-      flexWrap: 'wrap',
     loading: {
       marginTop: Spacing.xl,
     },

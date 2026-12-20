@@ -1,3 +1,4 @@
+import type { TransportauftragData } from '@/lib/transportauftragPdf';
 import { type ExtraStop, parseStops } from '@/lib/extraStops';
 import { supabase } from '@/lib/supabase';
 
@@ -6,9 +7,9 @@ import { supabase } from '@/lib/supabase';
  *
  * Er liest external_orders nicht direkt — dort gibt es für ihn keine
  * Policy —, sondern über Funktionen, die nur die ihm zugewiesenen Aufträge
- * und nur die unverfänglichen Spalten liefern: keine Frachtrate, kein
- * Termin-Zuschlag, keine Zahlungskonditionen (siehe
- * supabase/migrations/20260915130000_external_driver_access.sql).
+ * und nur die nötigen Spalten liefern. Seinen eigenen Frachtsatz sieht er im
+ * Transportauftrag (getMyTransportOrder) und bei seinen Rechnungen, nie aber
+ * den Kundenpreis (supabase/migrations/20260915130000_external_driver_access.sql).
  */
 export interface ExternalDriverOrder {
   id: string;
@@ -143,6 +144,30 @@ export async function getMyOrders(): Promise<ExternalDriverOrder[]> {
 
 export async function getMyOrder(id: string): Promise<ExternalDriverOrder | undefined> {
   return (await getMyOrders()).find((order) => order.id === id);
+}
+
+/**
+ * Alles, was auf dem Transportauftrag steht, auch Empfänger und Frachtsatz
+ * (20261220120000_external_driver_transport_order.sql). null = nicht mehr
+ * zugewiesen oder Zugang abgelaufen.
+ */
+export async function getMyTransportOrder(
+  order: ExternalDriverOrder
+): Promise<TransportauftragData | null> {
+  const { data, error } = await supabase.rpc('get_my_transport_order', { p_order_id: order.id });
+  if (error) throw new Error(error.message);
+
+  const row = (data as any[] | null)?.[0];
+  if (!row) return null;
+  return {
+    ...order,
+    recipientCompany: row.recipient_company ?? '',
+    recipientContact: row.recipient_contact ?? '',
+    recipientAddress: row.recipient_address ?? '',
+    freightRate: row.freight_rate ?? '',
+    deadlineSurcharge: row.deadline_surcharge ?? '',
+    paymentTerms: row.payment_terms ?? '',
+  };
 }
 
 export async function completeMyOrder(id: string): Promise<void> {

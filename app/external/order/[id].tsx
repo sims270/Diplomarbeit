@@ -4,6 +4,7 @@ import {
   confirmMyOrder,
   type ExternalDriverOrder,
   getMyOrder,
+  getMyTransportOrder,
   setMyOrderDriver,
   withdrawDeadline,
   withdrawMyOrder,
@@ -21,6 +22,7 @@ import { setExternalOrderPallets } from '@/app/services/externalOrderService';
 import { dateToTimeString, formatDateRange, timestampToGerman } from '@/lib/dateFormat';
 import { companyOf, formatStopTermin } from '@/lib/extraStops';
 import { openRoute } from '@/lib/maps';
+import { downloadTransportauftragPdf } from '@/lib/transportauftragExport';
 import { formatTimeWindow } from '@/lib/pdfLayout';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -31,8 +33,8 @@ const EMPTY = '—';
 
 /**
  * Ein Fremdauftrag aus Sicht des fremden Fahrers: Lade- und Entladedaten,
- * Ladung, Hinweise — keine Preise (die liefert get_my_external_orders gar
- * nicht erst). Dazu CMR/Fotos hochladen, Kennzeichen und Fahrername
+ * Ladung, Hinweise. Der Frachtsatz steht nur auf dem Transportauftrag, den er
+ * hier als PDF lädt. Dazu CMR/Fotos hochladen, Kennzeichen und Fahrername
  * eintragen und den Auftrag abschließen.
  */
 export default function ExternalOrderDetailScreen() {
@@ -56,6 +58,7 @@ export default function ExternalOrderDetailScreen() {
   const [accepted, setAccepted] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
+  const [isLoadingPdf, setIsLoadingPdf] = useState(false);
   // Damit der Rücktritt-Button nach Ablauf der Stunde von selbst verschwindet.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -184,6 +187,20 @@ export default function ExternalOrderDetailScreen() {
       showAlert(t('common', 'error'), confirmationError(error));
     } finally {
       setIsConfirming(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!order) return;
+    setIsLoadingPdf(true);
+    try {
+      const data = await getMyTransportOrder(order);
+      if (!data) throw new Error('not found');
+      await downloadTransportauftragPdf(data);
+    } catch {
+      showAlert(t('common', 'error'), t('externalDriver', 'pdfFailed'));
+    } finally {
+      setIsLoadingPdf(false);
     }
   };
 
@@ -374,6 +391,34 @@ export default function ExternalOrderDetailScreen() {
           </View>
         </View>
 
+        {/* Vor der Bestätigung: Dort bestätigt er, ihn gelesen zu haben. */}
+        <FluidPressable
+          style={[styles.pdfButton, isLoadingPdf && styles.completeButtonDisabled]}
+          onPress={handleDownloadPdf}
+          disabled={isLoadingPdf}
+        >
+          {isLoadingPdf ? (
+            <ActivityIndicator color={c.tint} />
+          ) : (
+            <>
+              <MaterialIcons name="picture-as-pdf" size={20} color={c.tint} />
+              <Text style={styles.saveDriverButtonText}>{t('externalDriver', 'pdfButton')}</Text>
+            </>
+          )}
+        </FluidPressable>
+
+        {isCompleted && (
+          <FluidPressable
+            style={styles.pdfButton}
+            onPress={() =>
+              router.push({ pathname: '/external/invoices', params: { orderId: order.id } })
+            }
+          >
+            <MaterialIcons name="receipt-long" size={20} color={c.tint} />
+            <Text style={styles.saveDriverButtonText}>{t('carrierInvoices', 'homeButton')}</Text>
+          </FluidPressable>
+        )}
+
         {(!isCompleted || order.confirmedAt) && renderConfirmation(order)}
 
         {/* Laptop/Desktop: zwei Spalten nebeneinander */}
@@ -483,7 +528,7 @@ export default function ExternalOrderDetailScreen() {
         </View>
 
         {/* Nur wenn der Chef "Tauschpaletten" angehakt hat. Die Funktion gibt
-            nichts zurück (keine Preise für den fremden Fahrer), also neu laden. */}
+            nichts zurück (der fremde Fahrer darf nicht die ganze Zeile sehen), also neu laden. */}
         {order.palletExchange ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>{t('pallets', 'sectionTitle')}</Text>
@@ -659,6 +704,12 @@ const createStyles = (theme: AppTheme) => {
     },
     saveDriverButton: u.tintedButton,
     saveDriverButtonText: u.tintedButtonText,
+    pdfButton: {
+      ...u.tintedButton,
+      flexDirection: 'row',
+      gap: Spacing.xs,
+      marginBottom: Spacing.md,
+    },
     notes: {
       ...Typography.body,
       color: c.text,

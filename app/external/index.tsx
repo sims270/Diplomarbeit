@@ -179,6 +179,10 @@ export default function ExternalDriverHomeScreen() {
           {t('externalDriver', 'validUntil')} {isoToGerman(state.access.expiresOn)}
         </Text>
 
+        <FluidPressable style={styles.invoicesButton} onPress={() => router.push('/external/invoices')}>
+          <Text style={styles.invoicesButtonText}>{t('carrierInvoices', 'homeButton')}</Text>
+        </FluidPressable>
+
         {state.orders.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyStateText}>{t('externalDriver', 'emptyOrders')}</Text>
@@ -258,6 +262,11 @@ const createStyles = (theme: AppTheme) => {
       marginTop: Spacing.sm,
       marginBottom: Spacing.md,
     },
+    invoicesButton: {
+      ...u.tintedButton,
+      marginBottom: Spacing.md,
+    },
+    invoicesButtonText: u.tintedButtonText,
     emptyState: u.emptyState,
     emptyStateText: u.emptyStateText,
     emptyStateSubtext: u.emptyStateSubtext,

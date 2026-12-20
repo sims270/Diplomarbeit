@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 /** Die Schnellwahl beim Verlängern — bei Stammpartnern der Normalfall. */
-export const EXTEND_DAY_OPTIONS = [3, 7, 14];
+export const EXTEND_DAY_OPTIONS = [7, 30, 90];
 
 /** Obergrenze für eine eigene Eingabe — schützt vor Tippfehlern wie 3000. */
 const MAX_CUSTOM_DAYS = 365;
@@ -19,7 +19,7 @@ interface ExtendAccessOptionsProps {
 }
 
 /**
- * Verlängern eines Fremdfahrer-Zugangs: Schnellwahl (+3/+7/+14 Tage) und ein
+ * Verlängern eines Fremdfahrer-Zugangs: Schnellwahl (+7/+30/+90 Tage) und ein
  * Feld, in das der Chef eine eigene Anzahl Tage eintragen kann. Gemeinsam
  * genutzt von ExternalAccessPanel, ExternalAccessList und ExpiredAccessCard.
  */

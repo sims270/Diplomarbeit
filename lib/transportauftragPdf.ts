@@ -1,5 +1,5 @@
 import type { ExternalOrder } from '@/app/services/externalOrderService';
-import { dateToIso, formatDateRange, isoToGerman } from '@/lib/dateFormat';
+import { formatDateRange, timestampToGermanDate } from '@/lib/dateFormat';
 import { extraStopsPdfGroups } from '@/lib/extraStops';
 import {
   escapeHtml,
@@ -217,7 +217,43 @@ function price(amount: string, tail: string): string {
   return `<span class="b"><span class="amount">€ ${escapeHtml(formatEuro(amount))}</span>pauschal</span>${tail}`;
 }
 
-export function buildTransportauftragHtml(order: ExternalOrder): string {
+/**
+ * Nur, was auf dem Papier steht — so kann auch der fremde Frächter sein PDF
+ * erzeugen, der den ganzen ExternalOrder (Kundenpreis usw.) nie bekommt.
+ */
+export type TransportauftragData = Pick<
+  ExternalOrder,
+  | 'orderNr'
+  | 'createdAt'
+  | 'recipientCompany'
+  | 'recipientContact'
+  | 'recipientAddress'
+  | 'loadingDate'
+  | 'loadingDateUntil'
+  | 'loadingTimeFrom'
+  | 'loadingTimeUntil'
+  | 'loadingCompany'
+  | 'loadingAddress'
+  | 'loadingNumber'
+  | 'cargoDescription'
+  | 'loadingMeters'
+  | 'unloadingDate'
+  | 'unloadingDateUntil'
+  | 'unloadingTimeFrom'
+  | 'unloadingTimeUntil'
+  | 'unloadingCompany'
+  | 'unloadingAddress'
+  | 'extraLoadingStops'
+  | 'extraUnloadingStops'
+  | 'freightRate'
+  | 'deadlineSurcharge'
+  | 'paymentTerms'
+  | 'vehicleType'
+  | 'notes'
+  | 'palletExchange'
+>;
+
+export function buildTransportauftragHtml(order: TransportauftragData): string {
   // Dates are stored as plain ISO ('YYYY-MM-DD') from the date picker;
   // the paper template shows the German "TT.MM.JJJJ" form.
   const loadingDateDisplay = formatDateRange(order.loadingDate, order.loadingDateUntil);
@@ -230,9 +266,9 @@ export function buildTransportauftragHtml(order: ExternalOrder): string {
   const unloadingUntil = unloadingTimeWindow
     ? `${unloadingDateDisplay}, ${unloadingTimeWindow}`
     : unloadingDateDisplay;
-  // "05.10.2026" mit führender Null wie auf dem Firmenpapier —
-  // toLocaleDateString('de-AT') ließe sie weg ("5.10.2026").
-  const today = isoToGerman(dateToIso(new Date()));
+  // Das Datum des Auftrags, nicht das heutige: Chef und Frächter laden
+  // dasselbe PDF an verschiedenen Tagen und müssen dasselbe Papier bekommen.
+  const orderDate = timestampToGermanDate(order.createdAt);
   const cargo = place(order.cargoDescription, order.loadingMeters);
   // Nur wenn der Chef "Tauschpaletten" angehakt hat: Der Frächter soll es
   // vorher wissen (20261210140000_pallet_exchange.sql).
@@ -283,7 +319,7 @@ export function buildTransportauftragHtml(order: ExternalOrder): string {
     ],
     headHeight
   );
-  const dateRow = `<div class="dateRow"><span class="dateBlock">Stadlhof, ${today}<br/>Nr. ${escapeHtml(order.orderNr)}</span></div>`;
+  const dateRow = `<div class="dateRow"><span class="dateBlock">Stadlhof, ${orderDate}<br/>Nr. ${escapeHtml(order.orderNr)}</span></div>`;
   // Die Geschäftsbedingungen folgen auf die Auftragsseiten.
   const legalPage = pages.length + 1;
 

@@ -13,6 +13,7 @@
 //     oder Auftrag tauchen so nicht als eigener LKW auf.
 // Gerechnet wird in der App: Es sind wenige tausend Zeilen, und so braucht
 // es keine Migration.
+import { parseGermanAmount } from '@/lib/germanAmount';
 import { billingCompanyOf } from '@/app/services/invoiceService';
 import { fetchAll } from '@/lib/fetchAll';
 import { plateKey } from '@/lib/plateKey';
@@ -65,22 +66,6 @@ export interface StatisticsData {
 function toNumber(value: string | number | null | undefined): number | null {
   if (value === null || value === undefined || value === '') return null;
   const parsed = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-/**
- * Betrag aus einem Freitextfeld wie "1.200 € netto" — dieselbe Regel wie
- * parseGermanAmount in export-external-profit. Leer zählt als 0.
- */
-function parseGermanAmount(raw: string | null): number | null {
-  const cleaned = (raw ?? '').replace(/[^\d,.-]/g, '');
-  if (!cleaned) return 0;
-  const normalized = cleaned.includes(',')
-    ? cleaned.replace(/\./g, '').replace(',', '.')
-    : /^\d{1,3}(\.\d{3})+$/.test(cleaned)
-      ? cleaned.replace(/\./g, '')
-      : cleaned;
-  const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : null;
 }
 

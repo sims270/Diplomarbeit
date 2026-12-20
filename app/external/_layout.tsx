@@ -3,7 +3,7 @@ import { useStackScreenOptions } from '@/lib/motion/useStackScreenOptions';
 import { Redirect, Stack } from 'expo-router';
 
 // Der Bereich für fremde Fahrer (Subunternehmer): nur die zugewiesenen
-// Fremdaufträge, ohne Preise, mit CMR-Upload. Keine Tankliste, kein Profil.
+// Fremdaufträge mit CMR-Upload und die eigenen Rechnungen, ohne Kundenpreise. Keine Tankliste, kein Profil.
 export default function ExternalLayout() {
   const stackOptions = useStackScreenOptions();
   const { user, isLoading } = useAuth();
@@ -20,6 +20,7 @@ export default function ExternalLayout() {
     <Stack screenOptions={{ headerShown: false, ...stackOptions }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="order/[id]" />
+      <Stack.Screen name="invoices" />
     </Stack>
   );
 }

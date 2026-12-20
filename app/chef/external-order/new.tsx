@@ -28,7 +28,7 @@ import { type AppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert, showToast } from '@/lib/alert';
-import { offerAccessExtension } from '@/lib/offerAccessExtension';
+import { extendAccessForOrder } from '@/lib/extendAccessForOrder';
 import { loadDraft, newDraftKey } from '@/lib/orderDrafts';
 import { describeSavedPdf } from '@/lib/orderPdfFile';
 import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
@@ -181,9 +181,7 @@ export default function NewExternalOrderScreen() {
         }
         const assigned = await assignOrder(order.id, effectiveChoice);
         await savePdf(assigned);
-        // Der Dialog liegt über allen Bildschirmen (FeedbackHost) und
-        // bleibt auch nach router.back() stehen.
-        offerAccessExtension(
+        await extendAccessForOrder(
           activeAccesses.find((access) => access.userId === effectiveChoice),
           order,
           t
@@ -228,7 +226,6 @@ export default function NewExternalOrderScreen() {
             onUsernameChange={setUsername}
             expiresOn={effectiveExpiresOn(fields)}
             onExpiresOnChange={setExpiresOn}
-            orderUnloading={fields}
           />
         </>
       ) : null}

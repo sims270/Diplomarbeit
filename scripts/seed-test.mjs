@@ -18,6 +18,7 @@ import { createClient } from "@supabase/supabase-js";
 const ACCOUNT_EMAIL_DOMAIN = "accounts.translogpro.internal"; // wie lib/username.ts
 const NIL_UUID = "00000000-0000-0000-0000-000000000000";
 const BUCKET = "order-documents";
+const CARRIER_INVOICE_BUCKET = "carrier-invoices";
 
 const url = process.env.TEST_SUPABASE_URL;
 const secretKey = process.env.TEST_SUPABASE_SECRET_KEY;
@@ -69,6 +70,7 @@ async function wipe() {
   // invoice_items Aufträge mit "on delete restrict" schützt.
   for (const table of [
     "invoices",
+    "carrier_invoices",
     "tank_entries",
     "orders",
     "external_orders",
@@ -84,16 +86,18 @@ async function wipe() {
     check(error, `Löschen von ${table}`);
   }
 
-  // Belege im Bucket: ein Ordner je Auftrag.
-  const { data: folders, error: listError } = await db.storage.from(BUCKET).list("", { limit: 1000 });
-  check(listError, "Belege auflisten");
-  for (const folder of folders ?? []) {
-    const { data: files, error } = await db.storage.from(BUCKET).list(folder.name, { limit: 1000 });
-    check(error, `Belege in ${folder.name} auflisten`);
-    const paths = (files ?? []).map((f) => `${folder.name}/${f.name}`);
-    if (paths.length > 0) {
-      const { error: removeError } = await db.storage.from(BUCKET).remove(paths);
-      check(removeError, `Belege in ${folder.name} löschen`);
+  // Dateien: Belege mit einem Ordner je Auftrag, Frächter-Rechnungen je Konto.
+  for (const bucket of [BUCKET, CARRIER_INVOICE_BUCKET]) {
+    const { data: folders, error: listError } = await db.storage.from(bucket).list("", { limit: 1000 });
+    check(listError, `${bucket} auflisten`);
+    for (const folder of folders ?? []) {
+      const { data: files, error } = await db.storage.from(bucket).list(folder.name, { limit: 1000 });
+      check(error, `${bucket}/${folder.name} auflisten`);
+      const paths = (files ?? []).map((f) => `${folder.name}/${f.name}`);
+      if (paths.length > 0) {
+        const { error: removeError } = await db.storage.from(bucket).remove(paths);
+        check(removeError, `${bucket}/${folder.name} löschen`);
+      }
     }
   }
 

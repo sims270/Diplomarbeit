@@ -33,7 +33,7 @@ Fuhrunternehmen — Aufträge, Fahrer, Fuhrpark, Tankliste, Rechnungen, plus
 | `app/business/` | Öffentliche Website (Start, Leistungen, Über uns, Kontakt, Impressum, Datenschutz) |
 | `app/(auth)/login.tsx` | Login |
 | `app/chef/(tabs)/` | Chef-Tabs: Dashboard, Listen (Tank/Umsatz), Profil |
-| `app/chef/…` | Stack darüber: `order/` (eigene Aufträge), `external-order/` (Fremdaufträge), `drivers/`, `vehicles/` (LKW), `trailers/` (Auflieger + Genehmigungen), `invoices`, `reminders`, `account`, `bosses`, `map` |
+| `app/chef/…` | Stack darüber: `order/` (eigene Aufträge), `external-order/` (Fremdaufträge), `drivers/`, `vehicles/` (LKW), `trailers/` (Auflieger + Genehmigungen), `invoices` (an Kunden), `carrier-invoices` (von Frächtern), `reminders`, `account`, `bosses`, `map` |
 | `app/driver/` | Fahrer: Aufträge, Tankliste, Karte, Profil |
 | `app/external/` | Fremdfahrer-Zugang |
 | `app/services/` | Ein Service je Fachobjekt mit allen Supabase-Zugriffen (Mapping DB ↔ camelCase-Interfaces); Kopfkommentar verweist auf die Migration der Tabelle |

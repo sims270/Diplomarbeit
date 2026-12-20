@@ -38,8 +38,12 @@ export interface ExternalAccessCredentials {
   expiresOn: string;
 }
 
-/** Wie lange ein neuer Zugang standardmäßig gilt, gerechnet ab dem Entladedatum. */
-export const DEFAULT_ACCESS_DAYS = 7;
+/**
+ * Wie lange ein Zugang nach der Entladung gilt. Lang genug, dass die Firma
+ * auch eine Sammelrechnung am Monatsende noch hochladen kann
+ * (20261220130000_carrier_invoices.sql). Danach löscht ihn die Datenbank.
+ */
+export const DEFAULT_ACCESS_DAYS = 90;
 
 export function todayIso(): string {
   return dateToIso(new Date());
@@ -52,9 +56,8 @@ export function addDays(isoDate: string, days: number): string {
 }
 
 /**
- * Vorschlag für "gültig bis": eine Woche nach dem Entladedatum — bis dahin
- * sind die Belege normalerweise hochgeladen. Ohne (oder mit vergangenem)
- * Entladedatum eine Woche ab heute. Bei einem Entladezeitraum den letzten
+ * Vorschlag für "gültig bis": DEFAULT_ACCESS_DAYS nach dem Entladedatum. Ohne
+ * (oder mit vergangenem) Entladedatum gerechnet ab heute. Bei einem Entladezeitraum den letzten
  * Tag übergeben.
  */
 export function suggestExpiresOn(unloadingDate: string): string {
@@ -255,18 +258,15 @@ export async function getExpiringAccesses(
 }
 
 /**
- * Bis wann ein Zugang für diesen Auftrag gelten sollte: eine Woche nach dem
- * (letzten) Entladetag, wie beim Anlegen (suggestExpiresOn). null, wenn der
- * Zugang schon lang genug gilt oder kein Entladedatum eingetragen ist.
+ * Bis wann ein Zugang für diesen Auftrag gelten sollte — dieselbe Regel wie
+ * beim Anlegen (suggestExpiresOn). null, wenn er schon lang genug gilt.
  */
 export function neededExpiresOn(
   access: ExternalAccess,
   unloadingDate: string,
   unloadingDateUntil?: string
 ): string | null {
-  const lastUnloadingDay = unloadingDateUntil || unloadingDate;
-  if (!lastUnloadingDay) return null;
-  const needed = addDays(lastUnloadingDay, DEFAULT_ACCESS_DAYS);
+  const needed = suggestExpiresOn(unloadingDateUntil || unloadingDate);
   return access.expiresOn < needed ? needed : null;
 }
 

@@ -5,7 +5,6 @@ import {
   assignOrder as assignExternalOrder,
   type ExternalAccess,
   getAccesses,
-  neededExpiresOn,
 } from '@/app/services/externalDriverAccessService';
 import {
   type ExternalOrder,
@@ -37,12 +36,12 @@ import { listDrafts } from '@/lib/orderDrafts';
 import { matchesSearch, parseSearch } from '@/lib/orderSearch';
 import { OrderSearchField } from '@/components/OrderSearchField';
 import { showAlert, showToast } from '@/lib/alert';
-import { formatDateRange, isoToGerman, timestampToGermanDate } from '@/lib/dateFormat';
+import { formatDateRange, timestampToGermanDate } from '@/lib/dateFormat';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { currentMonth } from '@/lib/month';
 import { ALL_PERIOD, isOrderInPeriod, isOrderPeriod } from '@/lib/orderPeriod';
-import { offerAccessExtension } from '@/lib/offerAccessExtension';
+import { extendAccessForOrder } from '@/lib/extendAccessForOrder';
 import { compareByOrderNrDesc, orderNrLabel } from '@/lib/orderNr';
 import { describeSavedPdf, type SavedPdf } from '@/lib/orderPdfFile';
 import { exportOwnOrderPdf } from '@/lib/ownOrderExport';
@@ -310,22 +309,11 @@ export default function OrdersListScreen() {
   const assignOptions = isExternalSelection
     ? accesses
         .filter((access) => access.isActive)
-        .map((access) => {
-          // Wie in ExternalAccessChooser: zu kurze Zugänge schon in der Auswahl markieren.
-          const needed = neededExpiresOn(
-            access,
-            (selectedOrder as ExternalOrder).unloadingDate,
-            (selectedOrder as ExternalOrder).unloadingDateUntil
-          );
-          return {
-            id: access.userId,
-            name: access.label ? `${access.label} · ${access.username}` : access.username,
-            warning: needed
-              ? t('externalAccess', 'tooShortForOrder').replace('{date}', isoToGerman(needed))
-              : null,
-          };
-        })
-    : drivers.map((driver) => ({ id: driver.id, name: driver.username, warning: null }));
+        .map((access) => ({
+          id: access.userId,
+          name: access.label ? `${access.label} · ${access.username}` : access.username,
+        }))
+    : drivers.map((driver) => ({ id: driver.id, name: driver.username }));
 
   // Ein erledigter Fremdauftrag kann ohne Zugang gefahren worden sein: Dann
   // steht dort nur, dass es ein Fremdauftrag ist.
@@ -389,12 +377,12 @@ export default function OrdersListScreen() {
           : assignedText
       );
       if (isExternalSelection) {
-        offerAccessExtension(
+        await extendAccessForOrder(
           accesses.find((access) => access.userId === selectedDriver),
           selectedOrder as ExternalOrder,
-          t,
-          loadAccesses
+          t
         );
+        await loadAccesses();
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : undefined;
@@ -630,9 +618,6 @@ export default function OrdersListScreen() {
                         </View>
                         <View style={styles.driverText}>
                           <Text style={styles.driverName}>{item.name}</Text>
-                          {item.warning ? (
-                            <Text style={styles.driverWarning}>{item.warning}</Text>
-                          ) : null}
                         </View>
                       </FluidPressable>
                     )}
@@ -860,10 +845,6 @@ const createStyles = (theme: AppTheme) => {
       flex: 1,
     },
     driverName: u.optionText,
-    driverWarning: {
-      ...u.optionSubtext,
-      color: c.danger,
-    },
     modalButtonContainer: {
       flexDirection: 'row',
       gap: Spacing.sm,
