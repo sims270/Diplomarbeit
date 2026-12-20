@@ -1,4 +1,5 @@
 import { fetchAll } from '@/lib/fetchAll';
+import { plateKey } from '@/lib/plateKey';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -235,6 +236,55 @@ export async function deleteTankEntry(entryId: string): Promise<void> {
   const { error } = await supabase.rpc('delete_tank_entry', { entry_id: entryId });
 
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Der Chef trägt eine Tankung nach, die ein Fahrer vergessen hat
+ * (20261220100000_boss_can_create_tank_entries.sql). driverId null = es ist
+ * nicht bekannt, wer getankt hat. Plausibilitätsfehler kommen wie beim
+ * Fahrer als feste Kennung (TANK_UNKNOWN_PLATE, TANK_KM_JUMP, …).
+ */
+export async function createTankEntryAsBoss(
+  input: NewTankEntry,
+  driverId: string | null
+): Promise<TankEntry> {
+  const { data, error } = await supabase
+    .from('tank_entries')
+    .insert({
+      // Auch null ausdrücklich mitschicken: Sonst griffe der Spalten-Default
+      // auth.uid(), und die Tankung liefe auf den Chef.
+      driver_id: driverId,
+      entry_date: input.entryDate,
+      license_plate: input.licensePlate.trim(),
+      km_stand: input.kmStand,
+      liters_diesel: input.litersDiesel,
+      liters_adblue: input.litersAdBlue,
+      fuel_station: input.fuelStation.trim(),
+    })
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+
+  return mapRow(data);
+}
+
+/**
+ * Gibt es für diesen LKW an diesem Tag schon eine Tankung? Fragt die
+ * Datenbank und nicht die geladene Liste: Der Fahrer kann sie inzwischen
+ * selbst eingetragen haben.
+ */
+export async function hasTankEntryOn(licensePlate: string, entryDate: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('tank_entries')
+    .select('id')
+    .eq('license_plate_key', plateKey(licensePlate))
+    .eq('entry_date', entryDate)
+    .limit(1);
+
+  if (error) throw new Error(error.message);
+
+  return (data ?? []).length > 0;
 }
 
 export async function createTankEntry(input: NewTankEntry): Promise<TankEntry> {

@@ -91,11 +91,14 @@ const createStyles = (theme: AppTheme) => {
   const u = uiStyles(theme);
   return StyleSheet.create({
     row: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.xs },
-    flex: { flex: 1 },
+    // minWidth: Im Browser hat ein Textfeld sonst eine feste Mindestbreite und
+    // schiebt den Pfeil in schmalen Spalten über den Rand.
+    flex: { flex: 1, minWidth: 0 },
     input: { ...u.input, backgroundColor: c.surfaceSecondary, borderColor: 'transparent' },
     chevronButton: {
       ...u.field,
       width: 48,
+      flexShrink: 0,
       paddingHorizontal: 0,
       justifyContent: 'center',
       backgroundColor: c.surfaceSecondary,

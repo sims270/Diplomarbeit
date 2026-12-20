@@ -1,25 +1,32 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useAuth } from '@/app/context/AuthContext';
+import { type Driver, getDriverPlates, getDrivers } from '@/app/services/driverService';
+import { getActiveVehicles } from '@/app/services/licensePlateService';
 import {
+  createTankEntryAsBoss,
   deleteTankEntry,
   getAllTankEntries,
+  hasTankEntryOn,
+  type NewTankEntry,
   parseGermanNumber,
   parseOdometer,
   setTankEntryPrices,
   type TankEntry,
   updateTankEntry,
 } from '@/app/services/tankEntryService';
+import { ComboField } from '@/components/ComboField';
 import { DateField } from '@/components/DateField';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
+import { FUEL_STATION_OPTIONS } from '@/constants/fuel-stations';
 import { Layout, Radius, shadow, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert, showConfirm } from '@/lib/alert';
-import { isoToGerman } from '@/lib/dateFormat';
+import { showAlert, showConfirm, showToast } from '@/lib/alert';
+import { dateToIso, isoToGerman } from '@/lib/dateFormat';
 import { plateKey } from '@/lib/plateKey';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 
 /**
@@ -95,6 +102,7 @@ export function TankPricesSection({
   // Zeile im Moment des Speicherns unter dem Finger, und die nächste rückte
   // an ihre Stelle — ein Tippen dort landete dann bei der falschen Tankung.
   const [missingAtLoad, setMissingAtLoad] = useState<Set<string>>(new Set());
+  const [isAdding, setIsAdding] = useState(false);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -165,6 +173,22 @@ export function TankPricesSection({
   const handleSaved = (updated: TankEntry) =>
     setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
 
+  // Nachgetragene Tankung einsortieren, ohne neu zu laden — neueste zuerst wie
+  // in getAllTankEntries. Sie hat noch keinen Preis und gehört damit auch in
+  // die Ansicht "Ohne Preis".
+  const handleCreated = (created: TankEntry) => {
+    setEntries((prev) =>
+      [created, ...prev].sort((a, b) => b.entryDate.localeCompare(a.entryDate))
+    );
+    setMissingAtLoad((prev) => new Set(prev).add(created.id));
+    setIsAdding(false);
+    // Mit Datum und Kennzeichen: Die Tankung kann in einem anderen Monat
+    // liegen als dem, der gerade angezeigt wird.
+    showToast(
+      `${t('chefTankliste', 'addSuccess')} ${isoToGerman(created.entryDate)} · ${created.licensePlate}`
+    );
+  };
+
   const handleDeleted = (id: string) => setEntries((prev) => prev.filter((e) => e.id !== id));
 
   return (
@@ -194,6 +218,22 @@ export function TankPricesSection({
           </FluidPressable>
         </View>
       </View>
+
+      {!isOfflineMode &&
+        (isAdding ? (
+          <View style={styles.addCard}>
+            <Text style={styles.cardDate}>{t('chefTankliste', 'addTitle')}</Text>
+            <NewEntryForm
+              selectedPlate={selectedPlate}
+              onCancel={() => setIsAdding(false)}
+              onCreated={handleCreated}
+            />
+          </View>
+        ) : (
+          <FluidPressable style={styles.addButton} onPress={() => setIsAdding(true)}>
+            <Text style={styles.cancelButtonText}>{`+ ${t('chefTankliste', 'addButton')}`}</Text>
+          </FluidPressable>
+        ))}
 
       {isOfflineMode ? (
         <Text style={styles.errorText}>{t('common', 'offlineModeHint')}</Text>
@@ -488,12 +528,7 @@ function PriceRow({
   );
 }
 
-/**
- * Die Angaben des Fahrers zu einer Tankung, zum Korrigieren durch den Chef.
- * Dieselben Prüfungen wie beim Erfassen (app/driver/tankliste.tsx), damit
- * eine Korrektur nichts durchlässt, was der Fahrer nicht hätte speichern
- * können.
- */
+/** Die Angaben des Fahrers zu einer Tankung, zum Korrigieren durch den Chef. */
 function EntryEditForm({
   entry,
   onCancel,
@@ -503,15 +538,192 @@ function EntryEditForm({
   onCancel: () => void;
   onSaved: (entry: TankEntry) => void;
 }) {
+  const { t } = useTranslation();
+  const [licensePlate, setLicensePlate] = useState(entry.licensePlate);
+
+  const handleSubmit = async (input: NewTankEntry) => {
+    try {
+      await updateTankEntry(entry.id, input);
+      onSaved({
+        ...entry,
+        ...input,
+        licensePlate: input.licensePlate.trim(),
+        fuelStation: input.fuelStation.trim(),
+        // Ohne AdBlue verwirft die Datenbank auch den AdBlue-Preis.
+        priceAdBlue: input.litersAdBlue === null ? null : entry.priceAdBlue,
+        priceAdBluePerLiter: input.litersAdBlue === null ? null : entry.priceAdBluePerLiter,
+      });
+    } catch (error) {
+      showAlert(
+        t('common', 'error'),
+        error instanceof Error ? error.message : t('chefTankliste', 'alertEditFailed')
+      );
+    }
+  };
+
+  return (
+    <EntryForm
+      entry={entry}
+      licensePlate={licensePlate}
+      onLicensePlateChange={setLicensePlate}
+      submitLabel={t('chefTankliste', 'editSave')}
+      onCancel={onCancel}
+      onSubmit={handleSubmit}
+    />
+  );
+}
+
+/**
+ * Eine Tankung nachtragen, die der Fahrer vergessen hat. Der Fahrer ist
+ * freiwillig und mit dem vorbelegt, dem der LKW zugeteilt ist: Dann steht die
+ * Tankung auch in dessen Liste, und er trägt sie nicht noch einmal ein.
+ */
+function NewEntryForm({
+  selectedPlate,
+  onCancel,
+  onCreated,
+}: {
+  /** Kennzeichen-Schlüssel aus dem Filter oben — steht dann schon im Feld. */
+  selectedPlate: string | null;
+  onCancel: () => void;
+  onCreated: (entry: TankEntry) => void;
+}) {
+  const styles = useThemedStyles(createStyles);
+  const { t } = useTranslation();
+  const [plates, setPlates] = useState<string[]>([]);
+  const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [driverPlates, setDriverPlates] = useState<Map<string, string>>(new Map());
+  // null/undefined = vom Chef noch nicht angefasst, dann gilt der Vorschlag.
+  const [typedPlate, setTypedPlate] = useState<string | null>(null);
+  const [chosenDriver, setChosenDriver] = useState<string | null | undefined>(undefined);
+
+  // Die Listen sind nur Auswahlhilfen: Fehlt eine, lässt sich das Kennzeichen
+  // tippen und die Tankung ohne Fahrer speichern.
+  useEffect(() => {
+    getActiveVehicles()
+      .then((vehicles) => setPlates(vehicles.map((vehicle) => vehicle.plate)))
+      .catch(() => setPlates([]));
+    getDrivers()
+      .then(setDrivers)
+      .catch(() => setDrivers([]));
+    getDriverPlates()
+      .then(setDriverPlates)
+      .catch(() => setDriverPlates(new Map()));
+  }, []);
+
+  const licensePlate =
+    typedPlate ?? plates.find((plate) => plateKey(plate) === selectedPlate) ?? '';
+
+  // Teilen sich mehrere Fahrer den LKW, wird keiner geraten.
+  const key = plateKey(licensePlate);
+  const assigned = key
+    ? drivers.filter((driver) => plateKey(driverPlates.get(driver.id) ?? '') === key)
+    : [];
+  const driverId =
+    chosenDriver !== undefined ? chosenDriver : assigned.length === 1 ? assigned[0].id : null;
+
+  const handleSubmit = async (input: NewTankEntry) => {
+    // Schreibweise aus dem Fuhrpark übernehmen ("gr400fx" → "GR 400 FX").
+    const plate =
+      plates.find((p) => plateKey(p) === plateKey(input.licensePlate)) ?? input.licensePlate;
+
+    try {
+      if (await hasTankEntryOn(plate, input.entryDate)) {
+        const confirmed = await new Promise<boolean>((resolve) =>
+          showConfirm(
+            t('chefTankliste', 'addDuplicateTitle'),
+            t('chefTankliste', 'addDuplicateMessage'),
+            () => resolve(true),
+            {
+              confirmText: t('chefTankliste', 'addDuplicateConfirm'),
+              cancelText: t('chefTankliste', 'editCancel'),
+              onCancel: () => resolve(false),
+            }
+          )
+        );
+        if (!confirmed) return;
+      }
+
+      onCreated(await createTankEntryAsBoss({ ...input, licensePlate: plate }, driverId));
+    } catch (error) {
+      // Kennungen aus 20261119120000_tank_entry_plausibility.sql.
+      const known: Record<string, string> = {
+        TANK_UNKNOWN_PLATE: t('chefTankliste', 'addUnknownPlate'),
+        TANK_KM_JUMP: t('tankliste', 'errorKmJump'),
+        TANK_FUTURE_DATE: t('tankliste', 'errorFutureDate'),
+      };
+      const message = error instanceof Error ? error.message : '';
+      showAlert(t('common', 'error'), known[message] ?? t('tankliste', 'saveError'));
+    }
+  };
+
+  return (
+    <EntryForm
+      licensePlate={licensePlate}
+      onLicensePlateChange={setTypedPlate}
+      plateOptions={plates}
+      submitLabel={t('chefTankliste', 'addSave')}
+      onCancel={onCancel}
+      onSubmit={handleSubmit}
+    >
+      <View style={styles.driverField}>
+        <Text style={styles.priceLabel}>{t('chefTankliste', 'addDriverLabel')}</Text>
+        <View style={styles.filterRow}>
+          {[{ id: null, username: t('chefTankliste', 'addNoDriver') }, ...drivers].map((driver) => {
+            const isActive = driver.id === driverId;
+            return (
+              <FluidPressable
+                key={driver.id ?? 'none'}
+                style={[styles.filterChip, isActive && styles.filterChipActive]}
+                onPress={() => setChosenDriver(driver.id)}
+              >
+                <Text style={[styles.filterText, isActive && styles.filterTextActive]}>
+                  {driver.username}
+                </Text>
+              </FluidPressable>
+            );
+          })}
+        </View>
+      </View>
+    </EntryForm>
+  );
+}
+
+/**
+ * Die Felder einer Tankung, zum Korrigieren und zum Nachtragen. Dieselben
+ * Prüfungen wie beim Erfassen (app/driver/tankliste.tsx), damit hier nichts
+ * durchgeht, was der Fahrer nicht hätte speichern können.
+ */
+function EntryForm({
+  entry,
+  licensePlate,
+  onLicensePlateChange,
+  plateOptions,
+  submitLabel,
+  onCancel,
+  onSubmit,
+  children,
+}: {
+  /** Vorbelegung beim Korrigieren; fehlt sie, startet das Formular leer. */
+  entry?: TankEntry;
+  licensePlate: string;
+  onLicensePlateChange: (plate: string) => void;
+  /** Mit Auswahllisten für Kennzeichen und Tankstelle (beim Nachtragen). */
+  plateOptions?: string[];
+  submitLabel: string;
+  onCancel: () => void;
+  /** Bekommt geprüfte Werte und meldet Fehler selbst. */
+  onSubmit: (input: NewTankEntry) => Promise<void>;
+  children?: ReactNode;
+}) {
   const styles = useThemedStyles(createStyles);
   const { c, scheme } = useAppTheme();
   const { t } = useTranslation();
-  const [entryDate, setEntryDate] = useState(entry.entryDate);
-  const [licensePlate, setLicensePlate] = useState(entry.licensePlate);
-  const [kmStand, setKmStand] = useState(String(entry.kmStand));
-  const [litersDiesel, setLitersDiesel] = useState(formatInput(entry.litersDiesel, 2));
-  const [litersAdBlue, setLitersAdBlue] = useState(formatInput(entry.litersAdBlue, 2));
-  const [fuelStation, setFuelStation] = useState(entry.fuelStation);
+  const [entryDate, setEntryDate] = useState(entry?.entryDate ?? dateToIso(new Date()));
+  const [kmStand, setKmStand] = useState(entry ? String(entry.kmStand) : '');
+  const [litersDiesel, setLitersDiesel] = useState(formatInput(entry?.litersDiesel ?? null, 2));
+  const [litersAdBlue, setLitersAdBlue] = useState(formatInput(entry?.litersAdBlue ?? null, 2));
+  const [fuelStation, setFuelStation] = useState(entry?.fuelStation ?? '');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async () => {
@@ -544,7 +756,7 @@ function EntryEditForm({
 
     setIsSubmitting(true);
     try {
-      await updateTankEntry(entry.id, {
+      await onSubmit({
         entryDate,
         licensePlate,
         kmStand: parsedKm,
@@ -552,23 +764,6 @@ function EntryEditForm({
         litersAdBlue: parsedAdBlue,
         fuelStation,
       });
-      onSaved({
-        ...entry,
-        entryDate,
-        licensePlate: licensePlate.trim(),
-        kmStand: parsedKm,
-        litersDiesel: parsedDiesel,
-        litersAdBlue: parsedAdBlue,
-        fuelStation: fuelStation.trim(),
-        // Ohne AdBlue verwirft die Datenbank auch den AdBlue-Preis.
-        priceAdBlue: parsedAdBlue === null ? null : entry.priceAdBlue,
-        priceAdBluePerLiter: parsedAdBlue === null ? null : entry.priceAdBluePerLiter,
-      });
-    } catch (error) {
-      showAlert(
-        t('common', 'error'),
-        error instanceof Error ? error.message : t('chefTankliste', 'alertEditFailed')
-      );
     } finally {
       setIsSubmitting(false);
     }
@@ -587,17 +782,27 @@ function EntryEditForm({
         </View>
         <View style={styles.editField}>
           <Text style={styles.priceLabel}>{t('tankliste', 'fieldLicensePlate')}</Text>
-          <TextInput
-            placeholderTextColor={c.placeholder}
-            keyboardAppearance={scheme}
-            style={styles.input}
-            value={licensePlate}
-            onChangeText={setLicensePlate}
-            placeholder={t('tankliste', 'placeholderLicensePlate')}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            editable={!isSubmitting}
-          />
+          {plateOptions ? (
+            <ComboField
+              value={licensePlate}
+              onChange={onLicensePlateChange}
+              options={plateOptions}
+              title={t('tankliste', 'fieldLicensePlate')}
+              placeholder={t('tankliste', 'placeholderLicensePlate')}
+            />
+          ) : (
+            <TextInput
+              placeholderTextColor={c.placeholder}
+              keyboardAppearance={scheme}
+              style={styles.input}
+              value={licensePlate}
+              onChangeText={onLicensePlateChange}
+              placeholder={t('tankliste', 'placeholderLicensePlate')}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              editable={!isSubmitting}
+            />
+          )}
         </View>
         <View style={styles.editField}>
           <Text style={styles.priceLabel}>{t('tankliste', 'fieldKmStand')}</Text>
@@ -640,17 +845,29 @@ function EntryEditForm({
         </View>
         <View style={styles.editField}>
           <Text style={styles.priceLabel}>{t('tankliste', 'fieldFuelStation')}</Text>
-          <TextInput
-            placeholderTextColor={c.placeholder}
-            keyboardAppearance={scheme}
-            style={styles.input}
-            value={fuelStation}
-            onChangeText={setFuelStation}
-            placeholder={t('tankliste', 'placeholderFuelStation')}
-            editable={!isSubmitting}
-          />
+          {plateOptions ? (
+            <ComboField
+              value={fuelStation}
+              onChange={setFuelStation}
+              options={FUEL_STATION_OPTIONS}
+              title={t('tankliste', 'fieldFuelStation')}
+              placeholder={t('tankliste', 'placeholderFuelStation')}
+            />
+          ) : (
+            <TextInput
+              placeholderTextColor={c.placeholder}
+              keyboardAppearance={scheme}
+              style={styles.input}
+              value={fuelStation}
+              onChangeText={setFuelStation}
+              placeholder={t('tankliste', 'placeholderFuelStation')}
+              editable={!isSubmitting}
+            />
+          )}
         </View>
       </View>
+
+      {children}
 
       <View style={styles.editActions}>
         <FluidPressable style={styles.cancelButton} onPress={onCancel} disabled={isSubmitting}>
@@ -664,7 +881,7 @@ function EntryEditForm({
           {isSubmitting ? (
             <ActivityIndicator size="small" color="white" />
           ) : (
-            <Text style={styles.saveButtonText}>{t('chefTankliste', 'editSave')}</Text>
+            <Text style={styles.saveButtonText}>{submitLabel}</Text>
           )}
         </FluidPressable>
       </View>
@@ -877,6 +1094,22 @@ const createStyles = (theme: AppTheme) => {
       paddingHorizontal: Spacing.md,
     },
     cancelButtonText: u.secondaryButtonText,
+    addButton: {
+      ...u.secondaryButton,
+      minHeight: 48,
+      alignSelf: 'flex-start',
+      paddingHorizontal: Spacing.md,
+      marginBottom: Spacing.md,
+    },
+    addCard: {
+      ...u.card,
+      marginBottom: Spacing.md,
+      gap: Spacing.sm,
+      ...shadow(1, scheme),
+    },
+    driverField: {
+      marginTop: Spacing.sm,
+    },
     editSaveButton: {
       ...u.primaryButton,
       minHeight: 48,

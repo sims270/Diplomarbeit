@@ -14,6 +14,7 @@ import { DateField } from '@/components/DateField';
 import { BlurSurface } from '@/components/fluid/BlurSurface';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
+import { FUEL_STATION_OPTIONS } from '@/constants/fuel-stations';
 import { Layout, Radius, shadow, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
@@ -34,16 +35,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-
-// Die Tankstellen, an denen die Fahrer regelmäßig tanken. Bewusst eine
-// offene Liste: das Feld bleibt frei beschreibbar, damit eine
-// Fremdtankung unterwegs nicht am Dropdown scheitert.
-const FUEL_STATION_OPTIONS = [
-  'Diesel 24, Traboch',
-  'Liegl, Ort im Innkreis',
-  'Diesel 24, Ort im Innkreis',
-  'Honisch, Arnsberg',
-];
 
 /**
  * Tankliste des Fahrers — ersetzt den Papierzettel im LKW. Erfassen, eigene
