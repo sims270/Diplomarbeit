@@ -44,7 +44,9 @@ function hasPdf(order: Order): boolean {
 export default function ChefOrderDetailScreen() {
   const styles = useThemedStyles(createStyles);
   const { c } = useAppTheme();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // from=invoices: aus der Rechnungsübersicht geöffnet (app/chef/invoices.tsx).
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  const fromInvoices = from === 'invoices';
   const router = useRouter();
   const { t } = useTranslation();
   const { isOfflineMode } = useAuth();
@@ -260,23 +262,26 @@ export default function ChefOrderDetailScreen() {
       <Header title={t('chefOwnOrder', 'editHeaderSubtitle')} back code="CH" />
 
       <FormScrollView style={styles.content} contentContainerStyle={styles.contentInner}>
-        <View style={styles.topRow}>
-          <View style={styles.topActions}>
-            <FluidPressable
-              style={styles.deleteLink}
-              onPress={() =>
-                router.push({ pathname: '/chef/order/new', params: { copyFrom: order.id } })
-              }
-            >
-              <MaterialIcons name="content-copy" size={18} color={c.textSecondary} />
-              <Text style={styles.deleteLinkText}>{t('orderCopy', 'button')}</Text>
-            </FluidPressable>
-            <FluidPressable style={styles.deleteLink} onPress={() => setShowDelete(true)}>
-              <MaterialIcons name="delete-outline" size={18} color={c.textSecondary} />
-              <Text style={styles.deleteLinkText}>{t('deleteOrder', 'button')}</Text>
-            </FluidPressable>
+        {/* Duplizieren und Löschen gehören zum Auftrag, nicht zur Rechnung. */}
+        {!fromInvoices && (
+          <View style={styles.topRow}>
+            <View style={styles.topActions}>
+              <FluidPressable
+                style={styles.deleteLink}
+                onPress={() =>
+                  router.push({ pathname: '/chef/order/new', params: { copyFrom: order.id } })
+                }
+              >
+                <MaterialIcons name="content-copy" size={18} color={c.textSecondary} />
+                <Text style={styles.deleteLinkText}>{t('orderCopy', 'button')}</Text>
+              </FluidPressable>
+              <FluidPressable style={styles.deleteLink} onPress={() => setShowDelete(true)}>
+                <MaterialIcons name="delete-outline" size={18} color={c.textSecondary} />
+                <Text style={styles.deleteLinkText}>{t('deleteOrder', 'button')}</Text>
+              </FluidPressable>
+            </View>
           </View>
-        </View>
+        )}
 
         <View style={styles.orderHeaderCard}>
           <View style={[styles.statusBadge, { backgroundColor: getStatusColor(order.status) }]}>

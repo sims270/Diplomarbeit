@@ -324,6 +324,85 @@ export async function getPendingCreditNoteOrders(): Promise<BillableOrder[]> {
   return orders.filter((order) => order.creditNote && !done.has(order.id));
 }
 
+/** Eine eingegangene Gutschrift für die Übersicht (app/chef/invoices.tsx). */
+export interface ReceivedCreditNote {
+  id: string;
+  nummer: string;
+  /** Datum der Gutschrift, ISO 'YYYY-MM-DD'. */
+  datum: string;
+  company: string;
+  orderNr: string;
+  /** Preis des Auftrags — dort landet der Betrag der Gutschrift; null = keiner. */
+  amount: number | null;
+  order: { id: string; external: boolean };
+}
+
+/**
+ * Alle eingetragenen Gutschriften, neueste zuerst. Je Auftrag eine Zeile:
+ * So speichert sie auch credit_notes.
+ */
+export async function getReceivedCreditNotes(): Promise<ReceivedCreditNote[]> {
+  type OrderRow = {
+    order_nr: string | null;
+    client_company: string | null;
+    loading_company: string | null;
+  };
+  type Row = {
+    id: string;
+    nummer: string | null;
+    datum: string;
+    order_id: string | null;
+    external_order_id: string | null;
+    orders: OrderRow | null;
+    external_orders: (OrderRow & { customer_price: string | number | null }) | null;
+  };
+
+  const [notes, prices] = await Promise.all([
+    fetchAll<Row>((from, to) =>
+      supabase
+        .from('credit_notes')
+        .select(
+          'id, nummer, datum, order_id, external_order_id, orders(order_nr, client_company, loading_company), external_orders(order_nr, client_company, loading_company, customer_price)'
+        )
+        .order('id')
+        .range(from, to)
+    ),
+    fetchAll<{ order_id: string; preis: string | number }>((from, to) =>
+      supabase.from('order_prices').select('order_id, preis').order('order_id').range(from, to)
+    ),
+  ]);
+  const priceByOrder = new Map(prices.map((row) => [row.order_id, Number(row.preis)]));
+
+  return notes
+    .map((row) => {
+      const external = row.external_order_id !== null;
+      const order = external ? row.external_orders : row.orders;
+      const orderId = (row.order_id ?? row.external_order_id) as string;
+      const externalPrice = row.external_orders?.customer_price ?? null;
+      return {
+        id: row.id,
+        nummer: row.nummer ?? '',
+        datum: row.datum,
+        company: billingCompanyOf({
+          clientCompany: order?.client_company ?? '',
+          loadingCompany: order?.loading_company ?? '',
+        }),
+        orderNr: order?.order_nr ?? '',
+        amount: external
+          ? externalPrice === null
+            ? null
+            : Number(externalPrice)
+          : priceByOrder.get(orderId) ?? null,
+        order: { id: orderId, external },
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.datum.localeCompare(a.datum) ||
+        b.nummer.localeCompare(a.nummer, undefined, { numeric: true })
+    );
+}
+
 /** Erledigt und auf keiner Rechnung — mit und ohne Gutschrift. */
 async function getUnbilledOrders(): Promise<(BillableOrder & { creditNote: boolean })[]> {
   type Row = Record<'id' | 'order_nr' | 'client_company' | 'loading_company' | 'unloading_company' | 'loading_date' | 'unloading_date', string | null> & {

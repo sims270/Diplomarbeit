@@ -18,11 +18,13 @@ import {
   getBillableOrders,
   getInvoiceSummaries,
   getPendingCreditNoteOrders,
+  getReceivedCreditNotes,
   type InvoiceSummary,
+  type ReceivedCreditNote,
 } from '@/app/services/invoiceService';
 import { setCompanyCreditNote } from '@/app/services/creditNoteService';
 
-type Tab = 'open' | 'credit' | 'created';
+type Tab = 'open' | 'credit' | 'created' | 'received';
 
 /**
  * Rechnungen im Überblick: was noch verrechnet gehört und was schon
@@ -38,11 +40,15 @@ export default function InvoicesScreen() {
   const params = useLocalSearchParams<{ tab?: string }>();
 
   const [tab, setTab] = useState<Tab>(
-    params.tab === 'created' ? 'created' : params.tab === 'credit' ? 'credit' : 'open'
+    params.tab === 'created' || params.tab === 'credit' || params.tab === 'received'
+      ? params.tab
+      : 'open'
   );
   const [billable, setBillable] = useState<BillableOrder[]>([]);
   // Gutschrift-Aufträge, deren Gutschrift noch fehlt (creditNoteService).
   const [pendingCredit, setPendingCredit] = useState<BillableOrder[]>([]);
+  // Eingetragene Gutschriften — das Gegenstück zu den erstellten Rechnungen.
+  const [received, setReceived] = useState<ReceivedCreditNote[]>([]);
   const [isSwitching, setIsSwitching] = useState(false);
   const [invoices, setInvoices] = useState<InvoiceSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -65,18 +71,24 @@ export default function InvoicesScreen() {
     () => invoices.filter((invoice) => isDateInPeriod(invoice.rechnungsdatum, period)),
     [invoices, period]
   );
+  const visibleReceived = useMemo(
+    () => received.filter((note) => isDateInPeriod(note.datum, period)),
+    [received, period]
+  );
 
   const load = useCallback(async () => {
     setLoadError(null);
     try {
-      const [open, credit, created] = await Promise.all([
+      const [open, credit, created, receivedNotes] = await Promise.all([
         getBillableOrders(),
         getPendingCreditNoteOrders(),
         getInvoiceSummaries(),
+        getReceivedCreditNotes(),
       ]);
       setBillable(open);
       setPendingCredit(credit);
       setInvoices(created);
+      setReceived(receivedNotes);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : '');
     } finally {
@@ -192,11 +204,12 @@ export default function InvoicesScreen() {
     </View>
   );
 
+  // from: Die Auftragsseite blendet dann Duplizieren und Löschen aus.
   const openOrder = (id: string, external: boolean) =>
     router.push(
       external
-        ? { pathname: '/chef/external-order/[id]', params: { id } }
-        : { pathname: '/chef/order/[id]', params: { id } }
+        ? { pathname: '/chef/external-order/[id]', params: { id, from: 'invoices' } }
+        : { pathname: '/chef/order/[id]', params: { id, from: 'invoices' } }
     );
 
   return (
@@ -250,6 +263,14 @@ export default function InvoicesScreen() {
         <OrderPeriodFilter period={period} onChange={setPeriod} />
 
         {isOfflineMode ? (
+          <FluidPressable
+            style={[styles.tab, tab === 'received' && styles.tabActive]}
+            onPress={() => setTab('received')}
+          >
+            <Text style={[styles.tabText, tab === 'received' && styles.tabTextActive]}>
+              {t('creditNote', 'tabReceived')} ({visibleReceived.length})
+            </Text>
+          </FluidPressable>
           <Text style={styles.errorText}>{t('common', 'offlineModeHint')}</Text>
         ) : isLoading ? (
           <ActivityIndicator style={styles.loading} color={c.tint} />
@@ -291,6 +312,42 @@ export default function InvoicesScreen() {
             <Text style={styles.emptyStateText}>
               {period === ALL_PERIOD
                 ? t('invoices', 'createdEmpty')
+        ) : tab === 'received' ? (
+          visibleReceived.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyStateText}>
+                {period === ALL_PERIOD
+                  ? t('creditNote', 'tabReceivedEmpty')
+                  : t('invoices', 'periodEmpty')}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.card}>
+              {visibleReceived.map((note, index) => (
+                <FluidPressable
+                  key={note.id}
+                  style={[styles.row, index === 0 && styles.rowFirst]}
+                  onPress={() => openOrder(note.order.id, note.order.external)}
+                >
+                  <View style={styles.rowMain}>
+                    <Text style={styles.rowTitle}>
+                      {t('creditNote', 'title')} {note.nummer || '—'}
+                    </Text>
+                    <Text style={styles.rowSub} numberOfLines={1}>
+                      {note.company || '—'} · Nr. {note.orderNr || '—'}
+                      {note.order.external ? ` · ${t('invoices', 'externalBadge')}` : ''}
+                    </Text>
+                  </View>
+                  <View style={styles.rowRight}>
+                    <Text style={styles.amount}>
+                      {note.amount !== null ? `€ ${formatAmount(note.amount)}` : '—'}
+                    </Text>
+                    <Text style={styles.rowDate}>{isoToGerman(note.datum)}</Text>
+                  </View>
+                </FluidPressable>
+              ))}
+            </View>
+          )
                 : t('invoices', 'periodEmpty')}
             </Text>
           </View>
@@ -337,7 +394,7 @@ export default function InvoicesScreen() {
 }
 
 const createStyles = (theme: AppTheme) => {
-  const { c } = theme;
+  const { c, isDesktop } = theme;
   const u = uiStyles(theme);
   return StyleSheet.create({
     container: u.screen,
@@ -356,14 +413,16 @@ const createStyles = (theme: AppTheme) => {
       ...u.segmented,
       marginBottom: Spacing.md,
     },
-    tab: u.segment,
+    // Vier Reiter: am Laptop nebeneinander, am Handy zwei mal zwei.
+    tab: { ...u.segment, flex: undefined, flexGrow: 1, flexBasis: isDesktop ? '22%' : '45%' },
     tabActive: u.segmentActive,
-    tabText: u.segmentText,
+    tabText: { ...u.segmentText, textAlign: 'center' },
     tabTextActive: u.segmentTextActive,
     hint: {
       ...u.hint,
       marginBottom: Spacing.md,
     },
+      flexWrap: 'wrap',
     loading: {
       marginTop: Spacing.xl,
     },
