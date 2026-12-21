@@ -211,14 +211,29 @@ interface InvoiceRow {
   /** Texte aus der Kundenvorlage (20261214120000_invoice_templates.sql). */
   empfaenger_zusatz: string | null;
   nummernzeilen: string | null;
+  /**
+   * Nummernzeilen für Positionen mit Ladestelle in Österreich; leer = die
+   * normalen (20261221120000_invoice_template_austria_lines.sql).
+   */
+  nummernzeilen_at: string | null;
   pauschal_text: string | null;
   diesel_text: string | null;
+  /**
+   * Rechnung ohne Auftrag (Pönale, Mehrkosten, Material …), Positionen in
+   * invoice_free_items (20261221100000_free_invoices.sql).
+   */
+  ohne_auftrag: boolean | null;
+  /** Statt des Zahlungsziels "Gegenverrechnung - bitte nicht einzahlen!". */
+  gegenverrechnung: boolean | null;
+  /** Zeile ganz unten, z. B. „nicht steuerbarer Schadenersatz“. */
+  schlusstext: string | null;
 }
 
 const INVOICE_COLUMNS =
   "id, belegnummer, rechnungsdatum, empfaenger_name, empfaenger_strasse, " +
   "empfaenger_ort, kundennummer, uid_nummer, ust_satz, zahlungsziel, " +
-  "netto_betrag, ust_betrag, end_betrag, empfaenger_zusatz, nummernzeilen, pauschal_text, diesel_text";
+  "netto_betrag, ust_betrag, end_betrag, empfaenger_zusatz, nummernzeilen, pauschal_text, diesel_text, " +
+  "ohne_auftrag, gegenverrechnung, schlusstext, nummernzeilen_at";
 
 /**
  * Eine Position = ein verrechneter Auftrag.
@@ -261,6 +276,12 @@ interface ItemRow {
   /** Von Hand eingetragen, für {lieferung} und {cmr} in den Nummernzeilen. */
   lieferung: string | null;
   cmr_nr: string | null;
+  /**
+   * Freie fette Zeilen, z. B. "Sondertransport" bei BHDT
+   * (20261221110000_invoice_item_text_lines.sql); leer = keine.
+   */
+  textzeile1: string | null;
+  textzeile2: string | null;
   /** Nur zur Anzeige im Formular — welcher Auftrag hinter der Position steht. */
   order_nr?: string;
 }
@@ -268,13 +289,48 @@ interface ItemRow {
 const ITEM_COLUMNS =
   "id, order_id, external_order_id, reihenfolge, position_datum, bezeichnung, transportnr, " +
   "ladestelle, ladedatum, entladestelle, entladedatum, preis, zusatztext, diesel_prozent, diesel_betrag, diesel_kw, " +
-  "lieferung, cmr_nr, " +
+  "lieferung, cmr_nr, textzeile1, textzeile2, " +
   "orders(order_nr), " +
   "external_orders(order_nr)";
+
+/** Eine Stückzeile einer Position ohne Auftrag: "12 Stk. Antirutschmatten à € 2,50". */
+interface FreeLine {
+  menge?: number | null;
+  text?: string | null;
+  einzelpreis?: number | null;
+  betrag?: number | null;
+}
+
+/** Position einer Rechnung ohne Auftrag (invoice_free_items). */
+interface FreeItemRow {
+  position_datum: string | null;
+  titel: string | null;
+  details: string | null;
+  pauschal_text: string | null;
+  preis: string | number | null;
+  zeilen: FreeLine[] | null;
+}
+
+const FREE_ITEM_COLUMNS = "position_datum, titel, details, pauschal_text, preis, zeilen";
 
 interface InvoiceWithItems {
   invoice: InvoiceRow;
   items: ItemRow[];
+  /** Nur bei Rechnungen ohne Auftrag; sonst leer. */
+  freeItems?: FreeItemRow[];
+}
+
+/**
+ * Betrag einer Position ohne Auftrag: die Summe der Stückzeilen, ohne
+ * Stückzeilen der Pauschalpreis. Gleiche Rechnung wie freeItemTotal in
+ * app/services/freeInvoiceService.ts.
+ */
+function freeItemTotal(item: FreeItemRow): number | null {
+  const zeilen = item.zeilen ?? [];
+  if (zeilen.length > 0) {
+    return roundCents(zeilen.reduce((sum, line) => sum + (toNumber(line.betrag ?? null) ?? 0), 0));
+  }
+  return toNumber(item.preis);
 }
 
 /**
@@ -402,10 +458,9 @@ const roundCents = (value: number) => Math.round(value * 100) / 100;
  * Dieselbe Rechnung wie lib/invoiceTotals.ts im Formular — bei einer
  * Änderung beide anpassen.
  */
-function computeTotals({ invoice, items }: InvoiceWithItems) {
+function computeTotals({ invoice, items, freeItems = [] }: InvoiceWithItems) {
   // Je Position Preis plus Dieselzuschlag (positionTotal).
-  const prices = items
-    .map((item) => positionTotal(item))
+  const prices = [...items.map((item) => positionTotal(item)), ...freeItems.map(freeItemTotal)]
     .filter((price): price is number => price !== null);
   const ustSatz = toNumber(invoice.ust_satz);
 
@@ -722,6 +777,8 @@ interface InvoiceTemplate {
   empfaenger_zusatz: string;
   /** Zeilen unter der Bezeichnung, mit {transportnr}, {lieferung}, {cmr}. */
   nummernzeilen: string;
+  /** Statt nummernzeilen bei Ladestelle in Österreich; leer = keine eigenen. */
+  nummernzeilen_at: string;
   pauschal_text: string;
   /** Zeile über dem Dieselzuschlag, mit {prozent} und {kw}. */
   diesel_text: string;
@@ -732,6 +789,7 @@ interface InvoiceTemplate {
 const DEFAULT_TEMPLATE: InvoiceTemplate = {
   empfaenger_zusatz: "",
   nummernzeilen: "{transportnr}",
+  nummernzeilen_at: "",
   pauschal_text: "pauschal",
   diesel_text: "Dieselzuschlag {prozent} %",
   ladestelle_mit_firma: false,
@@ -761,7 +819,7 @@ async function templateFor(adminClient: SupabaseClient, companyName: string): Pr
   const { data, error } = await adminClient
     .from("invoice_templates")
     .select(
-      "company_name, empfaenger_zusatz, nummernzeilen, pauschal_text, diesel_text, " +
+      "company_name, empfaenger_zusatz, nummernzeilen, nummernzeilen_at, pauschal_text, diesel_text, " +
         "ladestelle_mit_firma, entladestelle_mit_firma",
     );
   if (error) {
@@ -1014,6 +1072,7 @@ async function prefillInvoice(adminClient: SupabaseClient, invoiceId: string): P
         zahlungsziel: invoice.zahlungsziel ?? zahlungszielText(customer),
         empfaenger_zusatz: template.empfaenger_zusatz,
         nummernzeilen: template.nummernzeilen,
+        nummernzeilen_at: template.nummernzeilen_at,
         pauschal_text: template.pauschal_text,
         diesel_text: template.diesel_text,
       })
@@ -1039,6 +1098,18 @@ async function loadInvoiceById(
   if (itemsResult.error) throw dbFailure(itemsResult.error);
   if (!invoiceResult.data) throw new HttpError("Rechnung nicht gefunden.", 404);
 
+  const invoice = invoiceResult.data as unknown as InvoiceRow;
+  let freeItems: FreeItemRow[] = [];
+  if (invoice.ohne_auftrag) {
+    const { data, error } = await adminClient
+      .from("invoice_free_items")
+      .select(FREE_ITEM_COLUMNS)
+      .eq("invoice_id", invoiceId)
+      .order("reihenfolge", { ascending: true });
+    if (error) throw dbFailure(error);
+    freeItems = (data ?? []) as unknown as FreeItemRow[];
+  }
+
   // Die eingebettete Auftragsnummer flach machen — der Client soll nicht
   // wissen müssen, wie PostgREST Beziehungen verschachtelt. Dazu eigener
   // und Fremdauftrag in eine order_id zusammengelegt (siehe ItemRow).
@@ -1057,7 +1128,7 @@ async function loadInvoiceById(
     }),
   );
 
-  return { invoice: invoiceResult.data as unknown as InvoiceRow, items };
+  return { invoice, items, freeItems };
 }
 
 /** Prüft die ids aus dem Request-Body: nicht leer, keine Doppelten. */
@@ -1312,23 +1383,43 @@ const NUMBER_LABEL = /^(tour\s*(nr\.?|nummer)|transport[\s-]*(nr\.?|nummer|order
  * Rechnung. Eine Zeile, deren Platzhalter alle leer sind ("CMR: {cmr}"
  * ohne CMR-Nr.), fällt weg; feste Zeilen bleiben.
  */
+/** Ladestelle mit österreichischer PLZ ("AT-8605 Kapfenberg", alt "A-8605"). */
+const AUSTRIAN_PLZ = /(^|[^\p{L}])(AT|A)\s*-\s*\d{4}(?!\d)/iu;
+
+/**
+ * Nummernzeilen einer Position: bei Ladestelle in Österreich die eigenen,
+ * wenn die Rechnung welche hat (Isabellenhütte: "Ladeliste …"), sonst die
+ * normalen.
+ */
+function nummernzeilenFor(invoice: InvoiceRow, item: ItemRow): string | null {
+  const austria = (invoice.nummernzeilen_at ?? "").trim();
+  return austria && AUSTRIAN_PLZ.test(item.ladestelle ?? "") ? austria : invoice.nummernzeilen;
+}
+
 function nummernLines(template: string | null, item: ItemRow): string[] {
   const transportnr = (item.transportnr ?? "").trim();
   const values: Record<string, string> = {
     lieferung: (item.lieferung ?? "").trim(),
     cmr: (item.cmr_nr ?? "").trim(),
+    text1: (item.textzeile1 ?? "").trim(),
+    text2: (item.textzeile2 ?? "").trim(),
   };
 
-  return (template ?? DEFAULT_TEMPLATE.nummernzeilen)
-    .split(/\r?\n/)
+  // Steht {text1}/{text2} nicht in der Vorlage, kommen die Zeilen vor die
+  // Nummernzeilen — sonst ginge ein eingetragener Text verloren.
+  const lines = (template ?? DEFAULT_TEMPLATE.nummernzeilen).split(/\r?\n/);
+  const extra = (["text2", "text1"] as const).filter((key) => !lines.some((line) => line.includes(`{${key}}`)));
+  for (const key of extra) lines.unshift(`{${key}}`);
+
+  return lines
     .map((line) => {
       const trimmed = line.trim();
       values.transportnr = trimmed.startsWith("{transportnr}")
         ? transportnr
         : transportnr.replace(NUMBER_LABEL, "");
-      const used = [...trimmed.matchAll(/\{(transportnr|lieferung|cmr)\}/g)].map((m) => m[1]);
+      const used = [...trimmed.matchAll(/\{(transportnr|lieferung|cmr|text1|text2)\}/g)].map((m) => m[1]);
       if (used.length > 0 && used.every((key) => !values[key])) return "";
-      return trimmed.replace(/\{(transportnr|lieferung|cmr)\}/g, (_, key: string) => values[key]).trim();
+      return trimmed.replace(/\{(transportnr|lieferung|cmr|text1|text2)\}/g, (_, key: string) => values[key]).trim();
     })
     .filter(Boolean);
 }
@@ -1441,7 +1532,7 @@ function townAndCountry(town: string, uid: string | null): [string, string] {
 const REVERSE_CHARGE_TEXT = "Nach § 3a (6) UStG in Österreich nicht steuerbar. Reverse Charge";
 
 /** Baut die .xlsx-Datei — ausschließlich aus dem gespeicherten Inhalt. */
-async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<ArrayBuffer> {
+async function buildWorkbook({ invoice, items, freeItems = [] }: InvoiceWithItems): Promise<ArrayBuffer> {
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date();
   const sheet = workbook.addWorksheet("Rechnung", {
@@ -1620,7 +1711,7 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
 
     // Nummernzeilen nach der Vorlage des Kunden; ohne Vorlage nur die
     // Transportnummer, so wie sie im Auftrag steht.
-    for (const line of nummernLines(invoice.nummernzeilen, item)) {
+    for (const line of nummernLines(nummernzeilenFor(invoice, item), item)) {
       for (const text of wrapText(line)) push({ b: text }, bold);
     }
 
@@ -1653,6 +1744,103 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
     return lines;
   }
 
+  /**
+   * Zeilen einer Position ohne Auftrag, wie auf den Rechnungen der Firma:
+   * fett der Titel (mit Datum), darunter die Details, dann Stückzeilen mit
+   * Betrag oder "pauschal" mit dem Preis.
+   */
+  function freeItemLines(item: FreeItemRow): Line[] {
+    const lines: Line[] = [];
+    const push = (values: Partial<Record<Col, unknown>>, after?: (row: ReturnType<typeof addRow>) => void) => {
+      const height = lineHeight(values);
+      lines.push({
+        height,
+        write: () => {
+          const row = addRow(height, values);
+          after?.(row);
+          return row;
+        },
+      });
+    };
+    const bold = (row: ReturnType<typeof addRow>) => {
+      row.getCell("b").font = { ...BASE_FONT, bold: true };
+    };
+    const textLines = (text: string | null) =>
+      (text ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+
+    let first = true;
+    for (const line of textLines(item.titel)) {
+      for (const text of wrapText(line)) {
+        if (!first) {
+          push({ b: text }, bold);
+          continue;
+        }
+        first = false;
+        push({ a: toExcelDate(item.position_datum), b: text }, (row) => {
+          row.getCell("a").numFmt = "dd.mm.yyyy";
+          row.getCell("a").alignment = { horizontal: "left" };
+          bold(row);
+        });
+      }
+    }
+    // Ohne Titel steht das Datum trotzdem vorne, in der ersten Detailzeile.
+    let dateLeft = first ? item.position_datum : null;
+    const withDate = (values: Partial<Record<Col, unknown>>) => {
+      if (!dateLeft) return { values };
+      const date = toExcelDate(dateLeft);
+      dateLeft = null;
+      return {
+        values: { a: date, ...values },
+        after: (row: ReturnType<typeof addRow>) => {
+          row.getCell("a").numFmt = "dd.mm.yyyy";
+          row.getCell("a").alignment = { horizontal: "left" };
+        },
+      };
+    };
+
+    // "Ladestelle: Graz" wie bei den Aufträgen in zwei Spalten.
+    for (const line of textLines(item.details)) {
+      const place = /^(Ladestelle|Entladestelle):\s*(.*)$/i.exec(line);
+      if (place) {
+        const { values, after } = withDate({ b: `${place[1]}:`, c: place[2] });
+        push(values, after);
+        continue;
+      }
+      for (const text of wrapText(line)) {
+        const { values, after } = withDate({ b: text });
+        push(values, after);
+      }
+    }
+
+    const zeilen = item.zeilen ?? [];
+    for (const zeile of zeilen) {
+      const menge = toNumber(zeile.menge ?? null);
+      const einzel = toNumber(zeile.einzelpreis ?? null);
+      const fmt = (value: number) =>
+        value.toLocaleString("de-AT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const text = [
+        menge !== null ? `${String(menge).replace(".", ",")} Stk.` : "",
+        (zeile.text ?? "").trim(),
+        menge !== null && einzel !== null ? `à € ${fmt(einzel)}` : "",
+      ].filter(Boolean).join(" ");
+      const { values, after } = withDate({ b: text });
+      push(values, (row) => {
+        after?.(row);
+        money(row, toNumber(zeile.betrag ?? null));
+      });
+    }
+    if (zeilen.length === 0) {
+      const { values, after } = withDate({ b: (item.pauschal_text ?? "").trim() || "pauschal" });
+      push(values, (row) => {
+        after?.(row);
+        money(row, toNumber(item.preis));
+      });
+    }
+
+    lines.push({ height: GAP_PT, write: () => addRow(GAP_PT) });
+    return lines;
+  }
+
   writeHeader();
   let carried = 0;
   let lastPriceRow: ReturnType<typeof addRow> | null = null;
@@ -1675,6 +1863,20 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
     itemsOnPage += 1;
   }
 
+  for (const item of freeItems) {
+    const lines = freeItemLines(item);
+    const height = lines.reduce((sum, line) => sum + line.height, 0);
+    if (used + height > PAGE_PT - CARRY_PT && itemsOnPage > 0) {
+      newPage(carried);
+    }
+    for (const line of lines) {
+      const row = line.write();
+      if (row.getCell("f").value !== null && row.getCell("f").value !== undefined) lastPriceRow = row;
+    }
+    carried = roundCents(carried + (freeItemTotal(item) ?? 0));
+    itemsOnPage += 1;
+  }
+
   // Strich unter dem letzten Betrag, über dem Nettobetrag.
   if (lastPriceRow) underline(lastPriceRow, "thin");
 
@@ -1682,14 +1884,17 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   // Feste Zahlen, keine Formeln: sie dürfen vom Chef überschrieben sein (z. B.
   // ein vereinbarter Gesamtpreis), und eine Formel würde das beim Öffnen
   // wieder zurückrechnen. Fehlt jeder Preis, bleiben die Zellen leer.
-  const totals = computeTotals({ invoice, items });
+  const totals = computeTotals({ invoice, items, freeItems });
   const ustSatz = toNumber(invoice.ust_satz);
   // Reverse Charge nur bei einer Firma außerhalb Österreichs (Landzeile im
   // Empfänger) — eine österreichische Rechnung mit 0 % bekäme sonst einen
-  // falschen Hinweis.
-  const reverseCharge = ustSatz === 0 && country !== "";
+  // falschen Hinweis. Rechnungen ohne Auftrag (Pönale, Schadenersatz) sind
+  // keine Leistung und bekommen ihn nie; dort steht der Schlusstext.
+  const reverseCharge = ustSatz === 0 && country !== "" && !invoice.ohne_auftrag;
+  const schlusstext = (invoice.schlusstext ?? "").trim();
   const totalsHeight =
-    TOTAL_PT * 2 + LINE_PT + UMLAUT_PT + GAP_PT + (reverseCharge ? LINE_PT + CARRY_ROW_PT : 0);
+    TOTAL_PT * 2 + LINE_PT + UMLAUT_PT + GAP_PT +
+    (reverseCharge || schlusstext ? LINE_PT + CARRY_ROW_PT : 0);
 
   if (used + totalsHeight > PAGE_PT) newPage(carried);
 
@@ -1716,9 +1921,19 @@ async function buildWorkbook({ invoice, items }: InvoiceWithItems): Promise<Arra
   underline(end, "double");
 
   addRow(GAP_PT);
-  const zielValues = { a: "Zahlungsziel:", b: invoice.zahlungsziel ?? "" };
-  const ziel = addRow(lineHeight(zielValues), zielValues);
-  ziel.getCell("a").font = { ...BASE_FONT, bold: true };
+  if (invoice.gegenverrechnung) {
+    // Wird mit der Rechnung des Frächters verrechnet, nicht überwiesen.
+    const offset = addRow(UMLAUT_PT, { a: "Gegenverrechnung - bitte nicht einzahlen!" });
+    offset.getCell("a").font = { ...BASE_FONT, bold: true };
+  } else {
+    const zielValues = { a: "Zahlungsziel:", b: invoice.zahlungsziel ?? "" };
+    const ziel = addRow(lineHeight(zielValues), zielValues);
+    ziel.getCell("a").font = { ...BASE_FONT, bold: true };
+  }
+  if (schlusstext) {
+    addRow(LINE_PT);
+    addRow(CARRY_ROW_PT, { a: schlusstext });
+  }
 
   // Eine Leerzeile Abstand zum Zahlungsziel; die Zeile selbst höher, sonst
   // schneidet Excel die Punkte vom Ö in "Österreich" ab.

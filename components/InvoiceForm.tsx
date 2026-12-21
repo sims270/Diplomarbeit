@@ -568,6 +568,23 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
               />
             </View>
           </View>
+          {/* Freie fette Zeilen, z. B. bei BHDT "Sondertransport"; leer = keine Zeile. */}
+          <TextInput
+            placeholderTextColor={c.placeholder}
+            keyboardAppearance={scheme}
+            style={styles.input}
+            placeholder={t('chefInvoice', 'textzeile1Label')}
+            value={item.textzeile1}
+            onChangeText={setItem(index, 'textzeile1')}
+          />
+          <TextInput
+            placeholderTextColor={c.placeholder}
+            keyboardAppearance={scheme}
+            style={styles.input}
+            placeholder={t('chefInvoice', 'textzeile2Label')}
+            value={item.textzeile2}
+            onChangeText={setItem(index, 'textzeile2')}
+          />
           <TextInput
             placeholderTextColor={c.placeholder}
             keyboardAppearance={scheme}
@@ -692,6 +709,16 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
         placeholder={t('chefInvoice', 'nummernzeilenLabel')}
         value={header.nummernzeilen}
         onChangeText={setHeader('nummernzeilen')}
+        multiline
+      />
+      {/* Nur wo die Vorlage es vorgibt (Isabellenhütte); leer = oben gilt überall. */}
+      <TextInput
+        placeholderTextColor={c.placeholder}
+        keyboardAppearance={scheme}
+        style={[styles.input, styles.multiline]}
+        placeholder={t('chefInvoice', 'nummernzeilenAtLabel')}
+        value={header.nummernzeilenAt}
+        onChangeText={setHeader('nummernzeilenAt')}
         multiline
       />
       <TextInput

@@ -17,6 +17,8 @@ export interface InvoiceTemplate {
   empfaengerZusatz: string;
   /** Eine Zeile je Zeilenumbruch, mit {transportnr}, {lieferung}, {cmr}. */
   nummernzeilen: string;
+  /** Statt nummernzeilen bei Ladestelle in Österreich; leer = keine eigenen. */
+  nummernzeilenAt: string;
   pauschalText: string;
   /** Mit {prozent} und {kw}. */
   dieselText: string;
@@ -30,6 +32,7 @@ export const emptyTemplate = (): InvoiceTemplate => ({
   companyName: '',
   empfaengerZusatz: '',
   nummernzeilen: '{transportnr}',
+  nummernzeilenAt: '',
   pauschalText: 'pauschal',
   dieselText: 'Dieselzuschlag {prozent} %',
   ladestelleMitFirma: false,
@@ -37,7 +40,7 @@ export const emptyTemplate = (): InvoiceTemplate => ({
 });
 
 const COLUMNS =
-  'id, company_name, empfaenger_zusatz, nummernzeilen, pauschal_text, diesel_text, ' +
+  'id, company_name, empfaenger_zusatz, nummernzeilen, nummernzeilen_at, pauschal_text, diesel_text, ' +
   'ladestelle_mit_firma, entladestelle_mit_firma';
 
 type Row = {
@@ -45,6 +48,7 @@ type Row = {
   company_name: string;
   empfaenger_zusatz: string;
   nummernzeilen: string;
+  nummernzeilen_at: string;
   pauschal_text: string;
   diesel_text: string;
   ladestelle_mit_firma: boolean;
@@ -65,6 +69,7 @@ export async function getInvoiceTemplates(): Promise<InvoiceTemplate[]> {
     companyName: row.company_name,
     empfaengerZusatz: row.empfaenger_zusatz,
     nummernzeilen: row.nummernzeilen,
+    nummernzeilenAt: row.nummernzeilen_at ?? '',
     pauschalText: row.pauschal_text,
     dieselText: row.diesel_text,
     ladestelleMitFirma: row.ladestelle_mit_firma,
@@ -82,6 +87,7 @@ export async function saveInvoiceTemplate(template: InvoiceTemplate): Promise<vo
     company_name: template.companyName.trim(),
     empfaenger_zusatz: template.empfaengerZusatz.trim(),
     nummernzeilen: template.nummernzeilen.trim(),
+    nummernzeilen_at: template.nummernzeilenAt.trim(),
     pauschal_text: template.pauschalText.trim(),
     diesel_text: template.dieselText.trim(),
     ladestelle_mit_firma: template.ladestelleMitFirma,

@@ -238,6 +238,11 @@ export default function InvoicesScreen() {
           </FluidPressable>
         </View>
 
+        {/* Pönale, Terminzuschlag, Material …: Rechnungen, die zu keinem Auftrag gehören. */}
+        <FluidPressable style={styles.newFreeButton} onPress={() => router.push('/chef/free-invoice')}>
+          <Text style={styles.newFreeButtonText}>{t('freeInvoice', 'newButton')}</Text>
+        </FluidPressable>
+
         <View style={styles.tabs}>
           <FluidPressable
             style={[styles.tab, tab === 'open' && styles.tabActive]}
@@ -362,10 +367,12 @@ export default function InvoicesScreen() {
               <FluidPressable
                 key={invoice.id}
                 style={[styles.row, index === 0 && styles.rowFirst]}
-                disabled={!invoice.firstOrder}
+                disabled={!invoice.firstOrder && !invoice.ohneAuftrag}
                 onPress={() =>
-                  invoice.firstOrder &&
-                  openOrder(invoice.firstOrder.id, invoice.firstOrder.external)
+                  invoice.ohneAuftrag
+                    ? router.push({ pathname: '/chef/free-invoice', params: { id: invoice.id } })
+                    : invoice.firstOrder &&
+                      openOrder(invoice.firstOrder.id, invoice.firstOrder.external)
                 }
               >
                 <View style={styles.rowMain}>
@@ -376,9 +383,11 @@ export default function InvoicesScreen() {
                   </Text>
                   <Text style={styles.rowSub} numberOfLines={1}>
                     {invoice.empfaengerName || '—'} ·{' '}
-                    {invoice.itemCount === 1
-                      ? t('invoices', 'orderCountOne')
-                      : `${invoice.itemCount} ${t('invoices', 'orderCountMany')}`}
+                    {invoice.ohneAuftrag
+                      ? t('freeInvoice', 'badge')
+                      : invoice.itemCount === 1
+                        ? t('invoices', 'orderCountOne')
+                        : `${invoice.itemCount} ${t('invoices', 'orderCountMany')}`}
                   </Text>
                 </View>
                 <View style={styles.rowRight}>
@@ -419,6 +428,12 @@ const createStyles = (theme: AppTheme) => {
       fontWeight: '600',
       color: c.tint,
     },
+    newFreeButton: {
+      ...u.tintedButton,
+      minHeight: 44,
+      marginBottom: Spacing.md,
+    },
+    newFreeButtonText: u.tintedButtonText,
     tabs: {
       ...u.segmented,
       flexWrap: 'wrap',

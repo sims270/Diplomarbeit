@@ -99,7 +99,7 @@ export default function InvoiceTemplatesScreen() {
 
   const field = (
     index: number,
-    key: 'companyName' | 'empfaengerZusatz' | 'pauschalText' | 'dieselText' | 'nummernzeilen',
+    key: 'companyName' | 'empfaengerZusatz' | 'pauschalText' | 'dieselText' | 'nummernzeilen' | 'nummernzeilenAt',
     label: string,
     multiline = false
   ) => (
@@ -149,6 +149,7 @@ export default function InvoiceTemplatesScreen() {
               {field(index, 'companyName', t('invoiceTemplates', 'companyLabel'))}
               {field(index, 'empfaengerZusatz', t('invoiceTemplates', 'empfaengerZusatzLabel'))}
               {field(index, 'nummernzeilen', t('invoiceTemplates', 'nummernzeilenLabel'), true)}
+              {field(index, 'nummernzeilenAt', t('invoiceTemplates', 'nummernzeilenAtLabel'), true)}
               {field(index, 'pauschalText', t('invoiceTemplates', 'pauschalTextLabel'))}
               {field(index, 'dieselText', t('invoiceTemplates', 'dieselTextLabel'))}
               {checkbox(index, 'ladestelleMitFirma', t('invoiceTemplates', 'ladestelleMitFirma'))}

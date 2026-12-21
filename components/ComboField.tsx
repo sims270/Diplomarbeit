@@ -17,6 +17,8 @@ export function ComboField({
   options,
   title,
   placeholder,
+  onSelect,
+  multiline,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -24,6 +26,12 @@ export function ComboField({
   /** Überschrift der Auswahlliste */
   title: string;
   placeholder?: string;
+  /**
+   * Statt onChange beim Antippen eines Eintrags: Für Vorlagen, die mehr als
+   * dieses Feld füllen (Rechnung ohne Auftrag, Empfänger samt Anschrift).
+   */
+  onSelect?: (option: string) => void;
+  multiline?: boolean;
 }) {
   const styles = useThemedStyles(createStyles);
   const { c, scheme } = useAppTheme();
@@ -39,6 +47,7 @@ export function ComboField({
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}
+          multiline={multiline}
         />
         <FluidPressable
           style={styles.chevronButton}
@@ -71,7 +80,8 @@ export function ComboField({
                 <FluidPressable
                   style={styles.option}
                   onPress={() => {
-                    onChange(item);
+                    if (onSelect) onSelect(item);
+                    else onChange(item);
                     setIsOpen(false);
                   }}
                 >

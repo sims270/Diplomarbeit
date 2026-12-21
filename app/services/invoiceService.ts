@@ -48,6 +48,8 @@ export interface InvoiceHeader {
   empfaengerZusatz: string;
   /** Fette Zeilen unter der Bezeichnung, mit {transportnr}, {lieferung}, {cmr}. */
   nummernzeilen: string;
+  /** Statt nummernzeilen bei Ladestelle in Österreich; leer = keine eigenen. */
+  nummernzeilenAt: string;
   /** Text vor dem Preis, z. B. "pauschal inkl. Dieselzuschlag". */
   pauschalText: string;
   /** Zeile über dem Dieselzuschlag, mit {prozent} und {kw}. */
@@ -84,6 +86,9 @@ export interface InvoiceItem {
   lieferung: string;
   /** Von Hand eingetragen, steht über {cmr} in den Nummernzeilen. */
   cmrNr: string;
+  /** Freie fette Zeilen über den Nummernzeilen, z. B. "Sondertransport"; leer = keine. */
+  textzeile1: string;
+  textzeile2: string;
 }
 
 export interface Invoice {
@@ -151,6 +156,7 @@ function toInvoice(response: InvoiceResponse): Invoice | null {
       endBetrag: manualAmount(row.end_betrag),
       empfaengerZusatz: text(row.empfaenger_zusatz),
       nummernzeilen: text(row.nummernzeilen),
+      nummernzeilenAt: text(row.nummernzeilen_at),
       pauschalText: text(row.pauschal_text),
       dieselText: text(row.diesel_text),
     },
@@ -173,6 +179,8 @@ function toInvoice(response: InvoiceResponse): Invoice | null {
       dieselKw: text(item.diesel_kw),
       lieferung: text(item.lieferung),
       cmrNr: text(item.cmr_nr),
+      textzeile1: text(item.textzeile1),
+      textzeile2: text(item.textzeile2),
     })),
   };
 }
@@ -466,6 +474,8 @@ export interface InvoiceSummary {
    * Übersicht öffnet den ersten. null bei einer Rechnung ohne Positionen.
    */
   firstOrder: { id: string; external: boolean } | null;
+  /** Rechnung ohne Auftrag (Pönale, Material …): öffnet app/chef/free-invoice.tsx. */
+  ohneAuftrag: boolean;
 }
 
 /**
@@ -475,13 +485,18 @@ export interface InvoiceSummary {
 export async function getInvoiceSummaries(): Promise<InvoiceSummary[]> {
   type Row = Record<string, Nullable>;
 
-  const [invoices, items] = await Promise.all([
+  const [invoices, freeItems, items] = await Promise.all([
     fetchAll<Row>((from, to) =>
       supabase
         .from('invoices')
-        .select('id, belegnummer, rechnungsdatum, empfaenger_name, ust_satz, netto_betrag, ust_betrag, end_betrag')
+        .select('id, belegnummer, rechnungsdatum, empfaenger_name, ust_satz, netto_betrag, ust_betrag, end_betrag, ohne_auftrag')
         .order('id')
         .range(from, to)
+    ),
+    // Positionen der Rechnungen ohne Auftrag (20261221100000_free_invoices.sql).
+    fetchAll<{ id: string; invoice_id: string; preis: Nullable; zeilen: { betrag?: Nullable }[] | null }>(
+      (from, to) =>
+        supabase.from('invoice_free_items').select('id, invoice_id, preis, zeilen').order('id').range(from, to)
     ),
     fetchAll<Row>((from, to) =>
       supabase
@@ -503,16 +518,31 @@ export async function getInvoiceSummaries(): Promise<InvoiceSummary[]> {
   const toNumber = (value: Nullable): number | null =>
     value === null || value === undefined || value === '' ? null : Number(value);
 
+  // Je Position ohne Auftrag: Summe der Stückzeilen, sonst der Preis
+  // (gleich wie freeItemTotal in freeInvoiceService.ts).
+  const freePrices = new Map<string, (number | null)[]>();
+  for (const item of freeItems) {
+    const zeilen = item.zeilen ?? [];
+    const price =
+      zeilen.length > 0
+        ? Math.round(zeilen.reduce((sum, line) => sum + (toNumber(line.betrag ?? null) ?? 0), 0) * 100) / 100
+        : toNumber(item.preis);
+    freePrices.set(item.invoice_id, [...(freePrices.get(item.invoice_id) ?? []), price]);
+  }
+
   return invoices
     .map((row) => {
       const invoiceItems = itemsByInvoice.get(row.id as string) ?? [];
       const first = invoiceItems[0];
+      const ohneAuftrag = (row.ohne_auftrag as unknown) === true;
       // Dieselbe Rechnung wie im Formular und im Export: ein eingetragener
       // Betrag gilt, sonst aus den Preisen und dem Ust-Satz.
       const totals = computeInvoiceTotals(
-        invoiceItems.map((item) =>
-          positionTotal(toNumber(item.preis), toNumber(item.diesel_prozent), toNumber(item.diesel_betrag))
-        ),
+        ohneAuftrag
+          ? freePrices.get(row.id as string) ?? []
+          : invoiceItems.map((item) =>
+              positionTotal(toNumber(item.preis), toNumber(item.diesel_prozent), toNumber(item.diesel_betrag))
+            ),
         toNumber(row.ust_satz),
         {
           netto: toNumber(row.netto_betrag),
@@ -525,8 +555,9 @@ export async function getInvoiceSummaries(): Promise<InvoiceSummary[]> {
         belegnummer: text(row.belegnummer),
         rechnungsdatum: text(row.rechnungsdatum),
         empfaengerName: text(row.empfaenger_name),
-        itemCount: invoiceItems.length,
+        itemCount: ohneAuftrag ? (freePrices.get(row.id as string) ?? []).length : invoiceItems.length,
         total: totals.end,
+        ohneAuftrag,
         firstOrder: first
           ? first.order_id
             ? { id: first.order_id as string, external: false }
@@ -569,6 +600,7 @@ export async function saveInvoice(invoice: Invoice): Promise<void> {
       empfaenger_zusatz: header.empfaengerZusatz.trim(),
       // Zeilenumbrüche bleiben: jede Zeile wird eine eigene auf der Rechnung.
       nummernzeilen: header.nummernzeilen.trim(),
+      nummernzeilen_at: header.nummernzeilenAt.trim(),
       pauschal_text: header.pauschalText.trim(),
       diesel_text: header.dieselText.trim(),
     },
@@ -588,6 +620,8 @@ export async function saveInvoice(invoice: Invoice): Promise<void> {
       diesel_kw: item.dieselKw.trim(),
       lieferung: item.lieferung.trim(),
       cmr_nr: item.cmrNr.trim(),
+      textzeile1: item.textzeile1.trim(),
+      textzeile2: item.textzeile2.trim(),
     })),
   });
 
@@ -607,7 +641,9 @@ export async function saveInvoice(invoice: Invoice): Promise<void> {
  * keinen Ort, an den ein Browser-Download gehen könnte, deshalb hier ein
  * klarer Hinweis statt eines Buttons, der nichts tut.
  */
-export async function saveInvoiceXlsx(invoice: Invoice): Promise<SavedFile> {
+export async function saveInvoiceXlsx(invoice: {
+  header: Pick<InvoiceHeader, 'id' | 'belegnummer'>;
+}): Promise<SavedFile> {
   if (Platform.OS !== 'web') {
     throw new Error(
       'Die Rechnung steht im Web-Dashboard zur Verfügung. Bitte dort herunterladen.'
