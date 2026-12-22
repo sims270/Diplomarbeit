@@ -39,15 +39,21 @@ export function dieselAmount(
   return roundCents((preis * prozent) / 100);
 }
 
-/** Was eine Position kostet: Preis plus Dieselzuschlag; null ohne beides. */
+/**
+ * Was eine Position kostet: Preis, Zuschlag für weitere Lade-/Entladestellen
+ * (`stopp`, 20261222100000_invoice_item_stop_surcharge.sql) und
+ * Dieselzuschlag; null ohne alles. Der Dieselzuschlag in Prozent rechnet nur
+ * vom Preis.
+ */
 export function positionTotal(
   preis: number | null,
   prozent: number | null,
-  betrag: number | null = null
+  betrag: number | null = null,
+  stopp: number | null = null
 ): number | null {
   const diesel = dieselAmount(preis, prozent, betrag);
-  if (preis === null && diesel === null) return null;
-  return roundCents((preis ?? 0) + (diesel ?? 0));
+  if (preis === null && stopp === null && diesel === null) return null;
+  return roundCents((preis ?? 0) + (stopp ?? 0) + (diesel ?? 0));
 }
 
 /**

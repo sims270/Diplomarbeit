@@ -148,6 +148,17 @@ interface InvoiceRow {
   preis: string | number | null;
 }
 
+/** Rechnungsposition samt Dieselzuschlag (20261119210000_invoice_item_extras.sql,
+ * 20261215120000_invoice_item_diesel_amount.sql) und Zuschlag für weitere
+ * Lade-/Entladestellen (20261222100000_invoice_item_stop_surcharge.sql). */
+interface InvoiceItemRow {
+  order_id: string;
+  preis: string | number | null;
+  diesel_prozent: string | number | null;
+  diesel_betrag: string | number | null;
+  stopp_betrag: string | number | null;
+}
+
 interface PlateRow {
   name: string;
   retired_at: string | null;
@@ -187,6 +198,28 @@ function toNumberOrNull(value: string | number | null): number | null {
   if (value === null || value === undefined) return null;
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function roundCents(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+// Was der Kunde für die Fahrt zahlt: Preis der Rechnung, Zuschlag für
+// weitere Lade-/Entladestellen und Dieselzuschlag, gleich gerechnet wie auf
+// der Rechnung (export-invoice positionTotal): beim Diesel gilt ein fester
+// Betrag, sonst Preis mal Prozent, auf Cent gerundet. null, wenn die
+// Position weder Preis noch Betrag hat — dann bleibt der Preis am Auftrag
+// stehen.
+function invoiceItemTotal(row: InvoiceItemRow): number | null {
+  const price = toNumberOrNull(row.preis);
+  const stopp = toNumberOrNull(row.stopp_betrag);
+  const betrag = toNumberOrNull(row.diesel_betrag);
+  if (price === null && stopp === null && betrag === null) return null;
+  const prozent = toNumberOrNull(row.diesel_prozent);
+  const diesel = betrag !== null
+    ? roundCents(betrag)
+    : price !== null && prozent ? roundCents((price * prozent) / 100) : 0;
+  return roundCents((price ?? 0) + (stopp ?? 0) + diesel);
 }
 
 // completed_at ist ein UTC-Zeitstempel. Der Tag, den der Fahrer erlebt hat,
@@ -347,7 +380,7 @@ Deno.serve(async (req) => {
   }
 
   let orders: OrderRow[];
-  let invoices: InvoiceRow[];
+  let invoices: InvoiceItemRow[];
   let orderPrices: InvoiceRow[];
   let platesResult;
   try {
@@ -362,8 +395,12 @@ Deno.serve(async (req) => {
           .order("id")
           .range(from, to)
       ),
-      fetchAll<InvoiceRow>((from, to) =>
-        adminClient.from("invoice_items").select("order_id, preis").order("id").range(from, to)
+      fetchAll<InvoiceItemRow>((from, to) =>
+        adminClient
+          .from("invoice_items")
+          .select("order_id, preis, diesel_prozent, diesel_betrag, stopp_betrag")
+          .order("id")
+          .range(from, to)
       ),
       fetchAll<InvoiceRow>((from, to) =>
         adminClient.from("order_prices").select("order_id, preis").order("order_id").range(from, to)
@@ -384,7 +421,7 @@ Deno.serve(async (req) => {
   const prices = new Map(
     invoices.map((row) => [
       row.order_id,
-      toNumberOrNull(row.preis),
+      invoiceItemTotal(row),
     ]),
   );
 

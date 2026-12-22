@@ -89,6 +89,10 @@ export interface InvoiceItem {
   /** Freie fette Zeilen über den Nummernzeilen, z. B. "Sondertransport"; leer = keine. */
   textzeile1: string;
   textzeile2: string;
+  /** Text der Zuschlagszeile für weitere Stellen, z. B. "2. Entladestelle". */
+  stoppText: string;
+  /** Zuschlag für weitere Lade-/Entladestellen in Euro; leer = keiner, dann keine Zeile. */
+  stoppBetrag: string;
 }
 
 export interface Invoice {
@@ -181,6 +185,8 @@ function toInvoice(response: InvoiceResponse): Invoice | null {
       cmrNr: text(item.cmr_nr),
       textzeile1: text(item.textzeile1),
       textzeile2: text(item.textzeile2),
+      stoppText: text(item.stopp_text),
+      stoppBetrag: text(item.stopp_betrag).replace('.', ','),
     })),
   };
 }
@@ -501,7 +507,7 @@ export async function getInvoiceSummaries(): Promise<InvoiceSummary[]> {
     fetchAll<Row>((from, to) =>
       supabase
         .from('invoice_items')
-        .select('invoice_id, order_id, external_order_id, preis, diesel_prozent, diesel_betrag, reihenfolge')
+        .select('invoice_id, order_id, external_order_id, preis, diesel_prozent, diesel_betrag, stopp_betrag, reihenfolge')
         .order('reihenfolge')
         .order('id')
         .range(from, to)
@@ -541,7 +547,12 @@ export async function getInvoiceSummaries(): Promise<InvoiceSummary[]> {
         ohneAuftrag
           ? freePrices.get(row.id as string) ?? []
           : invoiceItems.map((item) =>
-              positionTotal(toNumber(item.preis), toNumber(item.diesel_prozent), toNumber(item.diesel_betrag))
+              positionTotal(
+                toNumber(item.preis),
+                toNumber(item.diesel_prozent),
+                toNumber(item.diesel_betrag),
+                toNumber(item.stopp_betrag)
+              )
             ),
         toNumber(row.ust_satz),
         {
@@ -622,6 +633,8 @@ export async function saveInvoice(invoice: Invoice): Promise<void> {
       cmr_nr: item.cmrNr.trim(),
       textzeile1: item.textzeile1.trim(),
       textzeile2: item.textzeile2.trim(),
+      stopp_text: item.stoppText.trim(),
+      stopp_betrag: item.stoppBetrag.trim() ? parseAmount(item.stoppBetrag) : null,
     })),
   });
 

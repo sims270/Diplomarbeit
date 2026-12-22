@@ -409,9 +409,14 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
   // und Endbetrag mit nichts weiter, während der Chef gerade tippt.
   const manualTotal = (value: string | null) => (value === null ? null : parseAmount(value));
   const totals = computeInvoiceTotals(
-    // Je Position Preis plus Dieselzuschlag — wie auf der gedruckten Rechnung.
+    // Je Position Preis, Stopp- und Dieselzuschlag — wie auf der gedruckten Rechnung.
     items.map((item) =>
-      positionTotal(parseAmount(item.preis), parseAmount(item.dieselProzent), parseAmount(item.dieselBetrag))
+      positionTotal(
+        parseAmount(item.preis),
+        parseAmount(item.dieselProzent),
+        parseAmount(item.dieselBetrag),
+        parseAmount(item.stoppBetrag)
+      )
     ),
     parseAmount(header.ustSatz),
     {
@@ -620,6 +625,32 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
             onChangeText={setItem(index, 'preis')}
             keyboardType="decimal-pad"
           />
+          {/* Zuschlag für weitere Lade-/Entladestellen, freiwillig: Der Text ist
+              bei Aufträgen mit weiteren Stellen vorausgefüllt ("2. Entladestelle"),
+              den Betrag tippt der Chef. Ohne Betrag keine Zeile auf der Rechnung. */}
+          <View style={styles.timeRow}>
+            <View style={styles.timeInput}>
+              <TextInput
+                placeholderTextColor={c.placeholder}
+                keyboardAppearance={scheme}
+                style={styles.input}
+                placeholder={t('chefInvoice', 'stoppTextLabel')}
+                value={item.stoppText}
+                onChangeText={setItem(index, 'stoppText')}
+              />
+            </View>
+            <View style={styles.timeInput}>
+              <TextInput
+                placeholderTextColor={c.placeholder}
+                keyboardAppearance={scheme}
+                style={styles.input}
+                placeholder={t('chefInvoice', 'stoppBetragLabel')}
+                value={item.stoppBetrag}
+                onChangeText={setItem(index, 'stoppBetrag')}
+                keyboardType="decimal-pad"
+              />
+            </View>
+          </View>
           {/* Steht auf der Rechnung über "pauschal", z. B. getauschte Paletten. */}
           <TextInput
             placeholderTextColor={c.placeholder}

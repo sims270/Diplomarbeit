@@ -16,7 +16,8 @@
 //              gilt das andere (ohne beide der Tag des Erledigens)
 //   LKW        beim Erledigen festgehaltenes Kennzeichen, solange der Auftrag
 //              offen ist der heutige LKW des Fahrers
-//   Preis      aus der Rechnung, sonst der Preis am Auftrag (order_prices)
+//   Preis      aus der Rechnung samt Diesel- und Stoppzuschlag, sonst der
+//              Preis am Auftrag (order_prices)
 //
 // Deploy: supabase functions deploy export-weekly-revenue
 
@@ -45,6 +46,17 @@ interface OrderRow {
 interface PriceRow {
   order_id: string;
   preis: string | number | null;
+}
+
+/** Rechnungsposition samt Dieselzuschlag (20261119210000_invoice_item_extras.sql,
+ * 20261215120000_invoice_item_diesel_amount.sql) und Zuschlag für weitere
+ * Lade-/Entladestellen (20261222100000_invoice_item_stop_surcharge.sql). */
+interface InvoiceItemRow {
+  order_id: string;
+  preis: string | number | null;
+  diesel_prozent: string | number | null;
+  diesel_betrag: string | number | null;
+  stopp_betrag: string | number | null;
 }
 
 interface PlateRow {
@@ -130,6 +142,24 @@ function toNumberOrNull(value: string | number | null): number | null {
 
 function roundCents(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+// Was der Kunde für die Fahrt zahlt: Preis der Rechnung, Zuschlag für
+// weitere Lade-/Entladestellen und Dieselzuschlag, gleich gerechnet wie auf
+// der Rechnung (export-invoice positionTotal): beim Diesel gilt ein fester
+// Betrag, sonst Preis mal Prozent, auf Cent gerundet. null, wenn die
+// Position weder Preis noch Betrag hat — dann bleibt der Preis am Auftrag
+// stehen.
+function invoiceItemTotal(row: InvoiceItemRow): number | null {
+  const price = toNumberOrNull(row.preis);
+  const stopp = toNumberOrNull(row.stopp_betrag);
+  const betrag = toNumberOrNull(row.diesel_betrag);
+  if (price === null && stopp === null && betrag === null) return null;
+  const prozent = toNumberOrNull(row.diesel_prozent);
+  const diesel = betrag !== null
+    ? roundCents(betrag)
+    : price !== null && prozent ? roundCents((price * prozent) / 100) : 0;
+  return roundCents((price ?? 0) + (stopp ?? 0) + diesel);
 }
 
 function toViennaIsoDate(date: Date): string {
@@ -474,10 +504,10 @@ Deno.serve(async (req) => {
           .order("id")
           .range(from, to)
       ),
-      fetchAll<PriceRow>((from, to) =>
+      fetchAll<InvoiceItemRow>((from, to) =>
         adminClient
           .from("invoice_items")
-          .select("order_id, preis")
+          .select("order_id, preis, diesel_prozent, diesel_betrag, stopp_betrag")
           .not("order_id", "is", null)
           .order("order_id")
           .range(from, to)
@@ -507,11 +537,11 @@ Deno.serve(async (req) => {
     );
 
     // Der Preis der Rechnung gilt vor dem Preis am Auftrag: Dort hat ihn der
-    // Chef zuletzt bearbeitet.
+    // Chef zuletzt bearbeitet, und erst dort steht der Dieselzuschlag.
     const prices = new Map<string, number | null>();
     for (const row of orderPrices) prices.set(row.order_id, toNumberOrNull(row.preis));
     for (const row of invoicePrices) {
-      const price = toNumberOrNull(row.preis);
+      const price = invoiceItemTotal(row);
       if (price !== null) prices.set(row.order_id, price);
     }
 

@@ -282,6 +282,13 @@ interface ItemRow {
    */
   textzeile1: string | null;
   textzeile2: string | null;
+  /**
+   * Zuschlag für weitere Lade-/Entladestellen
+   * (20261222100000_invoice_item_stop_surcharge.sql): Text der Zeile, z. B.
+   * "2. Entladestelle", und Betrag; ohne Betrag keine Zeile.
+   */
+  stopp_text: string | null;
+  stopp_betrag: string | number | null;
   /** Nur zur Anzeige im Formular — welcher Auftrag hinter der Position steht. */
   order_nr?: string;
 }
@@ -289,7 +296,7 @@ interface ItemRow {
 const ITEM_COLUMNS =
   "id, order_id, external_order_id, reihenfolge, position_datum, bezeichnung, transportnr, " +
   "ladestelle, ladedatum, entladestelle, entladedatum, preis, zusatztext, diesel_prozent, diesel_betrag, diesel_kw, " +
-  "lieferung, cmr_nr, textzeile1, textzeile2, " +
+  "lieferung, cmr_nr, textzeile1, textzeile2, stopp_text, stopp_betrag, " +
   "orders(order_nr), " +
   "external_orders(order_nr)";
 
@@ -577,6 +584,29 @@ function placeLines(place: string | null, datum: string): [string, string] {
 }
 
 /**
+ * Wie placeLines, aber auch für mehrere Stellen mit eigenem Datum
+ * (stelleText): "… Dillenburg am 18.12.2026 und … Ennepetal am 21.12.2026"
+ * wird vor jedem "und" umgebrochen, eine zu lange Stelle zusätzlich nach
+ * dem letzten Beistrich. multi = mehrere Stellen, dann heißt es auf der
+ * Rechnung "Entladestellen:".
+ */
+function placeBlock(place: string | null, datum: string): { lines: string[]; multi: boolean } {
+  const text = (place ?? "").trim();
+  // Nur nach einem Datum trennen — "und" kann auch im Firmennamen stehen.
+  const segments = text.split(/(?<=\bam \d{1,2}\.\d{1,2}\.\d{4}) und /);
+  if (segments.length < 2) return { lines: placeLines(place, datum), multi: false };
+
+  const lines: string[] = [];
+  segments.forEach((segment, i) => {
+    const part = i === 0 ? segment : `und ${segment}`;
+    const comma = part.lastIndexOf(",");
+    if (arialWidthPt(part) <= PLACE_MAX_PT || comma === -1) lines.push(part);
+    else lines.push(part.slice(0, comma + 1), part.slice(comma + 1).trim());
+  });
+  return { lines, multi: true };
+}
+
+/**
  * Die Bezeichnung der Position. Am liebsten das Ladegut aus dem Auftrag —
  * auf den Rechnungen der Firma steht genau das ("12 Stk. Europaletten
  * Kaltband, 24.400 kg"). Fehlt es, wie bisher "1 Ladung" bzw. "1 Ladung,
@@ -838,34 +868,92 @@ function billToOf(order: OrderRow): string {
 }
 
 /**
+ * Die weiteren Stellen eines Auftrags (extra_loading_stops bzw.
+ * extra_unloading_stops, 20261201110000_extra_stops.sql) mit Adresse,
+ * jeweils mit ihrer eigenen Firma, sonst der der ersten Stelle.
+ */
+function extraStopList(
+  extraStops: unknown,
+  company: string,
+): { company: string; address: string; date: string }[] {
+  if (!Array.isArray(extraStops)) return [];
+  return extraStops
+    .map((stop) => {
+      const s = (stop ?? {}) as { company?: unknown; address?: unknown; date?: unknown };
+      return {
+        company: (typeof s.company === "string" && s.company.trim()) || company,
+        address: typeof s.address === "string" ? s.address : "",
+        date: typeof s.date === "string" ? s.date : "",
+      };
+    })
+    .filter((stop) => stop.address.trim() !== "");
+}
+
+/**
  * Lade- bzw. Entladestelle auf der Rechnung: "lt. Weisung in A-8704 Leoben"
  * oder, wenn die Vorlage es so will, mit Firma: "Gülde GmbH & Co KG,
- * D-59174 Kamen". Weitere Stellen mit ihrer eigenen Firma (sonst der der
- * ersten), getrennt durch " / ".
+ * D-59174 Kamen". Das Datum hängt der Export aus ladedatum bzw.
+ * entladedatum an.
+ *
+ * Mehrere Stellen mit verschiedenen Orten oder Tagen stehen je mit ihrem
+ * eigenen Datum da, wie auf den Rechnungen der Firma:
+ *   "lt. Weisung in D-35683 Dillenburg am 18.12.2026 und D-58256 Ennepetal am 21.12.2026"
+ * placeBlock erkennt das am Datum im Text und bricht vor jedem "und" um.
  */
 function stelleText(
   company: string,
   firstAddress: string,
+  firstDate: string | null,
   extraStops: unknown,
   withCompany: boolean,
 ): string {
-  if (!withCompany) return weisungText(firstAddress, extraStops);
-
-  const extras = Array.isArray(extraStops) ? extraStops : [];
   const stops = [
-    { company, address: firstAddress },
-    ...extras.map((stop) => {
-      const s = (stop ?? {}) as { company?: unknown; address?: unknown };
-      return {
-        company: (typeof s.company === "string" && s.company.trim()) || company,
-        address: typeof s.address === "string" ? s.address : "",
-      };
-    }),
+    { company, address: firstAddress, date: firstDate ?? "" },
+    ...extraStopList(extraStops, company),
   ];
-  const parts = stops
-    .map((stop) => [stop.company.trim(), splitAddress(stop.address).town].filter(Boolean).join(", "))
-    .filter(Boolean);
-  return [...new Set(parts)].join(" / ");
+  const place = (stop: { company: string; address: string }) => {
+    const town = splitAddress(stop.address).town;
+    return withCompany ? [stop.company.trim(), town].filter(Boolean).join(", ") : town;
+  };
+
+  const dated = [
+    ...new Set(
+      stops
+        .filter((stop) => place(stop))
+        .map((stop) => [place(stop), stop.date ? `am ${toGermanDate(stop.date)}` : ""].filter(Boolean).join(" ")),
+    ),
+  ];
+  if (dated.length > 1) {
+    const text = dated.join(" und ");
+    return withCompany ? text : `lt. Weisung in ${text}`;
+  }
+
+  // Eine Stelle (oder alle am selben Ort und Tag): wie bisher ohne Datum.
+  if (!withCompany) return weisungText(firstAddress, extraStops);
+  return [...new Set(stops.map(place).filter(Boolean))].join(" / ");
+}
+
+/**
+ * Text der Zuschlagszeile für weitere Stellen: "2. Entladestelle",
+ * "2. und 3. Entladestelle", "2. Ladestelle und 2. Entladestelle"; leer
+ * ohne weitere Stelle. Den Betrag trägt der Chef im Formular ein — ohne
+ * Betrag steht die Zeile nicht auf der Rechnung.
+ */
+function stoppText(order: OrderRow): string {
+  const ordinals = (count: number) => {
+    const numbers = Array.from({ length: count }, (_, i) => `${i + 2}.`);
+    return numbers.length > 1
+      ? `${numbers.slice(0, -1).join(", ")} und ${numbers[numbers.length - 1]}`
+      : numbers[0];
+  };
+  const kinds: [number, string][] = [
+    [extraStopList(order.extra_loading_stops, order.loading_company).length, "Ladestelle"],
+    [extraStopList(order.extra_unloading_stops, order.unloading_company).length, "Entladestelle"],
+  ];
+  return kinds
+    .filter(([count]) => count > 0)
+    .map(([count, word]) => `${ordinals(count)} ${word}`)
+    .join(" und ");
 }
 
 /**
@@ -959,12 +1047,14 @@ function itemPrefill(
 ) {
   return {
     zusatztext: palletLine(order),
+    stopp_text: stoppText(order),
     position_datum: order.loading_date,
     bezeichnung: buildDescription(order.cargo_description, order.loading_meters),
     transportnr: order.order_nr,
     ladestelle: stelleText(
       order.loading_company,
       order.loading_address,
+      order.loading_date,
       order.extra_loading_stops,
       template.ladestelle_mit_firma,
     ),
@@ -972,6 +1062,7 @@ function itemPrefill(
     entladestelle: stelleText(
       order.unloading_company,
       order.unloading_address,
+      order.unloading_date,
       order.extra_unloading_stops,
       template.entladestelle_mit_firma,
     ),
@@ -1288,12 +1379,17 @@ function dieselAmount(item: ItemRow): number | null {
   return roundCents((preis * prozent) / 100);
 }
 
-/** Was eine Position kostet: Preis plus Dieselzuschlag; null ohne beides. */
+/**
+ * Was eine Position kostet: Preis, Zuschlag für weitere Stellen und
+ * Dieselzuschlag; null ohne alles. Gleiche Rechnung wie positionTotal in
+ * lib/invoiceTotals.ts.
+ */
 function positionTotal(item: ItemRow): number | null {
   const preis = toNumber(item.preis);
+  const stopp = toNumber(item.stopp_betrag);
   const diesel = dieselAmount(item);
-  if (preis === null && diesel === null) return null;
-  return roundCents((preis ?? 0) + (diesel ?? 0));
+  if (preis === null && stopp === null && diesel === null) return null;
+  return roundCents((preis ?? 0) + (stopp ?? 0) + (diesel ?? 0));
 }
 
 /** Kalenderwoche nach ISO 8601 ("47") zu 'YYYY-MM-DD'; leer ohne Datum. */
@@ -1717,18 +1813,30 @@ async function buildWorkbook({ invoice, items, freeItems = [] }: InvoiceWithItem
 
     const ladeDatum = toGermanDate(item.ladedatum);
     const entladeDatum = toGermanDate(item.entladedatum);
-    const [lade1, lade2] = placeLines(item.ladestelle, ladeDatum);
-    const [entlade1, entlade2] = placeLines(item.entladestelle, entladeDatum);
-    push({ b: "Ladestelle:", c: lade1 });
-    push({ c: lade2 });
-    push({ b: "Entladestelle:", c: entlade1 });
-    push({ c: entlade2 });
+    const placeRows = (label: string, place: string | null, datum: string) => {
+      const { lines: placeTexts, multi } = placeBlock(place, datum);
+      placeTexts.forEach((text, i) =>
+        push(i === 0 ? { b: multi ? `${label}n:` : `${label}:`, c: text } : { c: text })
+      );
+    };
+    placeRows("Ladestelle", item.ladestelle, ladeDatum);
+    placeRows("Entladestelle", item.entladestelle, entladeDatum);
 
     const zusatz = (item.zusatztext ?? "").trim();
     if (zusatz) for (const text of wrapText(zusatz)) push({ b: text });
 
     const pauschal = (invoice.pauschal_text ?? "").trim() || DEFAULT_TEMPLATE.pauschal_text;
     push({ b: pauschal }, (row) => money(row, toNumber(item.preis)));
+
+    // Zuschlag für weitere Lade-/Entladestellen, wie der Dieselzuschlag in
+    // zwei Zeilen: "2. Entladestelle", darunter "pauschal" mit dem Betrag.
+    // Ohne Betrag keine Zeile — der Zuschlag ist freiwillig.
+    const stopp = toNumber(item.stopp_betrag);
+    if (stopp !== null && stopp !== 0) {
+      const stoppLabel = (item.stopp_text ?? "").trim() || "weitere Lade-/Entladestelle";
+      for (const text of wrapText(stoppLabel)) push({ b: text });
+      push({ b: "pauschal" }, (row) => money(row, stopp));
+    }
 
     // Wie auf den Rechnungen der Firma zwei Zeilen: der Zuschlag als Text,
     // darunter "pauschal" mit dem Betrag.

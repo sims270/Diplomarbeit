@@ -42,6 +42,8 @@ interface InvoiceItemRow {
   diesel_prozent: string | number | null;
   /** Fester Betrag in Euro, gilt statt des Prozentsatzes (20261215120000_invoice_item_diesel_amount.sql). */
   diesel_betrag: string | number | null;
+  /** Zuschlag für weitere Lade-/Entladestellen (20261222100000_invoice_item_stop_surcharge.sql). */
+  stopp_betrag: string | number | null;
 }
 
 interface ProfitRow {
@@ -337,7 +339,7 @@ Deno.serve(async (req) => {
       fetchAll<InvoiceItemRow>((from, to) =>
         adminClient
           .from("invoice_items")
-          .select("external_order_id, preis, diesel_prozent, diesel_betrag")
+          .select("external_order_id, preis, diesel_prozent, diesel_betrag, stopp_betrag")
           .not("external_order_id", "is", null)
           .order("external_order_id")
           .range(from, to)
@@ -352,12 +354,14 @@ Deno.serve(async (req) => {
     for (const item of invoiceItems) {
       const price = toNumberOrNull(item.preis);
       const betrag = toNumberOrNull(item.diesel_betrag);
-      if (price === null && betrag === null) continue;
+      // Der Zuschlag für weitere Stellen ist Einnahme wie der Preis.
+      const stopp = toNumberOrNull(item.stopp_betrag);
+      if (price === null && betrag === null && stopp === null) continue;
       const prozent = toNumberOrNull(item.diesel_prozent);
       const diesel = betrag !== null
         ? roundCents(betrag)
         : price !== null && prozent ? roundCents((price * prozent) / 100) : 0;
-      invoicePrices.set(item.external_order_id, roundCents((price ?? 0) + diesel));
+      invoicePrices.set(item.external_order_id, roundCents((price ?? 0) + (stopp ?? 0) + diesel));
     }
 
     // Nur die Fremdaufträge des gewählten Jahres (Auftragsdatum wie in der
