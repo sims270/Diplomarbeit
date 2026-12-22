@@ -2,14 +2,18 @@
 //
 // Baut die "Umsatzliste 2" als .xlsx-Datei — die Wochen-Disposition des
 // Chefs: ein Blatt je Kalenderwoche, je LKW ein Block, von Montag bis Sonntag
-// links der Ladeort, rechts der Entladeort und darunter der Tagesumsatz.
+// je Tag zwei Spalten und darunter der Tagesumsatz. Der Ladeort steht am
+// Ladetag, der Entladeort am Entladetag; an jedem Tag steht, was zuerst
+// passiert, links (Vorgabe der Firma, 22.12.2026). Der Betrag zählt am
+// Entladetag.
 // Ganz rechts stehen Kennzeichen, Fahrer und Wochensumme, unten "LKW Ges.".
 // Schrift und Farben wie in der Tankliste (export-tank-entries).
 //
 // Woher die Werte kommen:
 //   Aufträge   alle eigenen Aufträge mit zugewiesenem Fahrer, auch geplante,
 //              dazu erledigte, deren Fahrer inzwischen gelöscht wurde
-//   Tag        Ladedatum (sonst Entladedatum, sonst Tag des Erledigens)
+//   Tage       Laden am Ladedatum, Abladen am Entladedatum; fehlt eines,
+//              gilt das andere (ohne beide der Tag des Erledigens)
 //   LKW        beim Erledigen festgehaltenes Kennzeichen, solange der Auftrag
 //              offen ist der heutige LKW des Fahrers
 //   Preis      aus der Rechnung, sonst der Preis am Auftrag (order_prices)
@@ -53,11 +57,14 @@ interface Driver {
   plate: string;
 }
 
+/** Laden oder Abladen eines Auftrags an einem Tag. */
 interface Stop {
   orderNr: string;
-  time: string;
-  from: string;
-  to: string;
+  kind: "load" | "unload";
+  /** Ladetag und Ladezeit des Auftrags: legt fest, welcher Auftrag zuerst kommt. */
+  sequence: string;
+  place: string;
+  /** Nur beim Abladen; der Betrag zählt am Entladetag. */
   price: number | null;
 }
 
@@ -66,6 +73,17 @@ interface Truck {
   drivers: Set<string>;
   /** Index 0 = Montag, 6 = Sonntag. */
   days: Stop[][];
+}
+
+/**
+ * Was zuerst passiert: Der früher geladene Auftrag vor dem späteren (an
+ * einem Tag also erst das Abladen des alten, dann das Laden des neuen), beim
+ * selben Auftrag das Laden vor dem Abladen.
+ */
+function compareStops(a: Stop, b: Stop): number {
+  return a.sequence.localeCompare(b.sequence) ||
+    a.orderNr.localeCompare(b.orderNr, "de", { numeric: true }) ||
+    (a.kind === b.kind ? 0 : a.kind === "load" ? -1 : 1);
 }
 
 interface Week {
@@ -79,7 +97,7 @@ const NO_TRUCK = "Ohne LKW";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 1000;
 
-// Je Tag zwei Spalten: Ladeort links, Entladeort rechts.
+// Je Tag zwei Spalten: was zuerst passiert links, was danach passiert rechts.
 const DAY_COUNT = 7;
 const PLATE_COLUMN = DAY_COUNT * 2 + 1;
 // So hoch wie in der bisherigen Liste, auch an Tagen mit wenigen Fahrten.
@@ -118,10 +136,12 @@ function toViennaIsoDate(date: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Vienna" }).format(date);
 }
 
-function orderDate(order: OrderRow): string | null {
-  if (order.loading_date) return order.loading_date;
-  if (order.unloading_date) return order.unloading_date;
-  return order.completed_at ? toViennaIsoDate(new Date(order.completed_at)) : null;
+/** Lade- und Entladetag; fehlt einer, gilt der andere. null = kein Datum. */
+function orderDays(order: OrderRow): { load: string; unload: string } | null {
+  const fallback = order.completed_at ? toViennaIsoDate(new Date(order.completed_at)) : null;
+  const load = order.loading_date ?? order.unloading_date ?? fallback;
+  if (!load) return null;
+  return { load, unload: order.unloading_date ?? load };
 }
 
 function isoDatePlusDays(isoDate: string, days: number): string {
@@ -205,28 +225,43 @@ function buildWeeks(
 
   for (const order of orders) {
     // Ohne jedes Datum lässt sich die Fahrt keinem Tag zuordnen.
-    const date = orderDate(order);
-    if (!date) continue;
+    const days = orderDays(order);
+    if (!days) continue;
 
     const driver = order.assigned_to ? drivers.get(order.assigned_to) : undefined;
     const plate = order.license_plate?.trim() || driver?.plate || "";
     const key = plate ? plateKey(plate) : NO_TRUCK;
+    const sequence = `${days.load} ${order.loading_time_from ?? ""}`;
 
-    const week = weekFor(date);
-    let truck = week.trucks.get(key);
-    if (!truck) {
-      truck = newTruck(plate || NO_TRUCK);
-      week.trucks.set(key, truck);
+    // Laden und Abladen können in verschiedenen Wochen liegen (Sonntag
+    // geladen, Montag abgeladen): jedes kommt auf das Blatt seiner Woche.
+    const stops: [string, Stop][] = [
+      [days.load, {
+        orderNr: order.order_nr,
+        kind: "load",
+        sequence,
+        place: placeName(order.loading_address, order.loading_company),
+        price: null,
+      }],
+      [days.unload, {
+        orderNr: order.order_nr,
+        kind: "unload",
+        sequence,
+        place: placeName(order.unloading_address, order.unloading_company),
+        price: prices.get(order.id) ?? null,
+      }],
+    ];
+
+    for (const [date, stop] of stops) {
+      const week = weekFor(date);
+      let truck = week.trucks.get(key);
+      if (!truck) {
+        truck = newTruck(plate || NO_TRUCK);
+        week.trucks.set(key, truck);
+      }
+      if (driver?.name) truck.drivers.add(driver.name);
+      truck.days[weekOf(date).weekday].push(stop);
     }
-
-    if (driver?.name) truck.drivers.add(driver.name);
-    truck.days[weekOf(date).weekday].push({
-      orderNr: order.order_nr,
-      time: order.loading_time_from ?? "",
-      from: placeName(order.loading_address, order.loading_company),
-      to: placeName(order.unloading_address, order.unloading_company),
-      price: prices.get(order.id) ?? null,
-    });
   }
 
   return [...weeks.values()].sort((a, b) => a.monday.localeCompare(b.monday));
@@ -294,28 +329,27 @@ function addTruckBlock(
   truck: Truck,
   firstRow: number,
 ): { sumRow: number; sum: number } {
-  const stopRows = Math.max(MIN_STOP_ROWS, ...truck.days.map((stops) => stops.length));
+  // Zwei Stationen je Zeile: links die frühere, rechts die spätere.
+  const stopRows = Math.max(MIN_STOP_ROWS, ...truck.days.map((stops) => Math.ceil(stops.length / 2)));
   const sumRow = firstRow + stopRows;
   let weekSum = 0;
 
   for (let day = 0; day < DAY_COUNT; day++) {
     const fromColumn = day * 2 + 1;
     const toColumn = fromColumn + 1;
-    const stops = [...truck.days[day]].sort((a, b) =>
-      a.time.localeCompare(b.time) || a.orderNr.localeCompare(b.orderNr, "de", { numeric: true })
-    );
+    const stops = [...truck.days[day]].sort(compareStops);
 
     for (let line = 0; line < stopRows; line++) {
       const row = firstRow + line;
       const top = line === 0 ? thick : undefined;
 
       const from = sheet.getCell(row, fromColumn);
-      from.value = stops[line]?.from ?? null;
+      from.value = stops[line * 2]?.place ?? null;
       from.alignment = { vertical: "middle", horizontal: "left", shrinkToFit: true };
       from.border = { top, left: day === 0 ? thick : thin };
 
       const to = sheet.getCell(row, toColumn);
-      to.value = stops[line]?.to ?? null;
+      to.value = stops[line * 2 + 1]?.place ?? null;
       to.alignment = { vertical: "middle", horizontal: "right", shrinkToFit: true };
       to.border = { top, right: thin };
     }

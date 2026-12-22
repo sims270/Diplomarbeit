@@ -16,10 +16,29 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View }
 import { orderNrLabel } from '@/lib/orderNr';
 
 type DayKind = 'loading' | 'unloading' | 'both' | 'transit';
+/** Eine Station: Laden, Abladen oder ein Tag unterwegs. */
+type StopKind = Exclude<DayKind, 'both'>;
 
 interface DayItem {
   order: Order;
-  kind: DayKind;
+  kind: StopKind;
+}
+
+const STOP_RANK: Record<StopKind, number> = { loading: 0, transit: 1, unloading: 2 };
+
+/**
+ * Was an einem Tag zuerst passiert, wie in der Excel "Umsatzliste 2"
+ * (export-weekly-revenue, compareStops): Der früher geladene Auftrag vor dem
+ * späteren — an einem Tag also erst das Abladen des alten, dann das Laden des
+ * neuen —, beim selben Auftrag das Laden vor dem Abladen.
+ */
+function compareItems(a: DayItem, b: DayItem): number {
+  const sequence = (order: Order) => `${order.loadingDate || order.unloadingDate} ${order.loadingTimeFrom ?? ''}`;
+  return (
+    sequence(a.order).localeCompare(sequence(b.order)) ||
+    a.order.orderNr.localeCompare(b.order.orderNr, 'de', { numeric: true }) ||
+    STOP_RANK[a.kind] - STOP_RANK[b.kind]
+  );
 }
 
 interface TruckWeek {
@@ -147,8 +166,15 @@ export default function ChefWeekScreen() {
         if (name) truck.drivers.add(name);
       }
       kinds.forEach((kind, index) => {
-        if (kind) truck.days[index].push({ order, kind });
+        if (kind === 'both') {
+          truck.days[index].push({ order, kind: 'loading' }, { order, kind: 'unloading' });
+        } else if (kind) {
+          truck.days[index].push({ order, kind });
+        }
       });
+    }
+    for (const truck of byKey.values()) {
+      for (const items of truck.days) items.sort(compareItems);
     }
 
     const rank = (truck: TruckWeek) => (truck.key === UNASSIGNED ? 2 : truck.key === NO_TRUCK ? 1 : 0);
@@ -158,12 +184,18 @@ export default function ChefWeekScreen() {
   }, [orders, fleet, driverPlates, driverNames, week, t]);
 
   const weekdayNames = t('weekOverview', 'weekdays').split(',');
-  const kindLabel: Record<DayKind, string> = {
+  const kindLabel: Record<StopKind, string> = {
     loading: t('weekOverview', 'kindLoading'),
     unloading: t('weekOverview', 'kindUnloading'),
-    both: t('weekOverview', 'kindBoth'),
     transit: t('weekOverview', 'kindTransit'),
   };
+  // Laden zeigt den Ladeort, Abladen den Entladeort, unterwegs die Strecke.
+  const placeOf = ({ order, kind }: DayItem) =>
+    kind === 'loading'
+      ? order.loadingCompany || '—'
+      : kind === 'unloading'
+        ? order.unloadingCompany || '—'
+        : `${order.loadingCompany || '—'} → ${order.unloadingCompany || '—'}`;
   const shortDate = (iso: string) => isoToGerman(iso).slice(0, 6);
 
   return (
@@ -235,16 +267,20 @@ export default function ChefWeekScreen() {
                       {items.length === 0 ? (
                         <Text style={styles.free}>—</Text>
                       ) : (
-                        items.map(({ order, kind }) => (
+                        // Wie in der Excel: zwei nebeneinander, das Frühere links.
+                        items.map((item) => (
                           <FluidPressable
-                            key={order.id}
+                            key={`${item.order.id}-${item.kind}`}
+                            style={styles.stop}
                             onPress={() =>
-                              router.push({ pathname: '/chef/order/[id]', params: { id: order.id } })
+                              router.push({ pathname: '/chef/order/[id]', params: { id: item.order.id } })
                             }
                           >
+                            <Text style={styles.stopKind}>
+                              {kindLabel[item.kind]} · {orderNrLabel(item.order.orderNr, t)}
+                            </Text>
                             <Text style={styles.item} numberOfLines={2}>
-                              <Text style={styles.itemNr}>{orderNrLabel(order.orderNr, t)}</Text>
-                              {` · ${kindLabel[kind]} · ${order.loadingCompany || '—'} → ${order.unloadingCompany || '—'}`}
+                              {placeOf(item)}
                             </Text>
                           </FluidPressable>
                         ))
@@ -303,9 +339,18 @@ const createStyles = (theme: AppTheme) => {
     dayRowToday: { backgroundColor: c.surfaceSecondary, borderRadius: Radius.sm },
     dayLabel: { ...Typography.subhead, color: c.textSecondary, width: 72, fontVariant: ['tabular-nums'] },
     dayLabelToday: { color: c.tint, fontWeight: '700' },
-    dayItems: { flex: 1, gap: 2 },
+    dayItems: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs },
+    stop: {
+      flexBasis: '47%',
+      flexGrow: 1,
+      minWidth: 0,
+      paddingVertical: 2,
+      paddingHorizontal: Spacing.xs,
+      borderRadius: Radius.sm,
+      backgroundColor: c.surfaceSecondary,
+    },
+    stopKind: { ...Typography.caption1, color: c.textSecondary, fontWeight: '600' },
     free: { ...Typography.subhead, color: c.textSecondary },
     item: { ...Typography.subhead, color: c.text },
-    itemNr: { fontWeight: '700' },
   });
 };
