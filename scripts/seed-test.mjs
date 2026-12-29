@@ -154,7 +154,9 @@ async function seed() {
   const fremd = await createAccount("testfremd", "external_driver", { name: "Test Fremdfirma" });
   // Ohne gespeichertes Passwort: Den Schlüssel zum Verschlüsseln kennen nur die
   // Edge Functions. "Auftrag teilen" fragt deshalb bei testfremd einmal nach und
-  // vergibt ein neues; TEST_ACCOUNT_PASSWORD gilt dann für ihn nicht mehr.
+  // vergibt ein neues; TEST_ACCOUNT_PASSWORD gilt dann für ihn nicht mehr. Ohne
+  // own_password_at zählt es als Einmalpasswort: testfremd muss beim ersten
+  // Anmelden ein eigenes festlegen, wie ein echter Zugang.
   const { error: accessError } = await db.from("external_driver_accounts").insert({
     user_id: fremd,
     username: "testfremd",

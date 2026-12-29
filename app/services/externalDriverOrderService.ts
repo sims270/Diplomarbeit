@@ -1,3 +1,4 @@
+import { invokeFunction } from '@/app/services/externalDriverAccessService';
 import type { TransportauftragData } from '@/lib/transportauftragPdf';
 import { type ExtraStop, parseStops } from '@/lib/extraStops';
 import { supabase } from '@/lib/supabase';
@@ -82,6 +83,10 @@ export interface MyExternalAccess {
   /** Letzter gültiger Tag, 'YYYY-MM-DD' */
   expiresOn: string;
   isActive: boolean;
+  /** Noch das Einmalpasswort des Chefs: zuerst ein eigenes festlegen. */
+  mustChangePassword: boolean;
+  /** Einmalpasswort abgelaufen: Nur der Chef kann ein neues vergeben. */
+  oneTimeExpired: boolean;
 }
 
 function rowToOrder(row: any): ExternalDriverOrder {
@@ -132,7 +137,18 @@ export async function getMyAccess(): Promise<MyExternalAccess | null> {
     label: row.label,
     expiresOn: row.expires_on,
     isActive: row.is_active,
+    mustChangePassword: row.must_change_password === true,
+    oneTimeExpired: row.one_time_expired === true,
   };
+}
+
+/**
+ * Tauscht das Einmalpasswort gegen ein eigenes. Danach sind alle Sitzungen des
+ * Kontos beendet, auch diese: anschließend neu anmelden. Wirft bei erwarteten
+ * Fehlern eine feste Kennung aus set-external-password.
+ */
+export async function setMyPassword(password: string): Promise<void> {
+  await invokeFunction('set-external-password', { password });
 }
 
 /** Die zugewiesenen Aufträge; bei abgelaufenem Zugang leer. */

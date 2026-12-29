@@ -22,3 +22,11 @@ export function randomPassword(): string {
   }
   return password;
 }
+
+// So lange lässt sich mit einem Einmalpasswort ein eigenes festlegen
+// (set-external-password).
+const ONE_TIME_PASSWORD_DAYS = 7;
+
+export function oneTimePasswordExpiry(): string {
+  return new Date(Date.now() + ONE_TIME_PASSWORD_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}

@@ -6,7 +6,7 @@ import { uiStyles } from '@/constants/ui-styles';
 import { type AppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert } from '@/lib/alert';
-import { isoToGerman } from '@/lib/dateFormat';
+import { isoToGerman, timestampToGerman } from '@/lib/dateFormat';
 import { loginUrl, openEmailDraft } from '@/lib/credentialsEmail';
 import { Modal, Platform, Share, StyleSheet, Text, View } from 'react-native';
 
@@ -14,6 +14,8 @@ export interface AccessCredentials {
   username: string;
   password: string;
   expiresOn: string;
+  /** Bis wann das Einmalpasswort gilt; null = ohne Frist. */
+  oneTimeExpiresAt: string | null;
 }
 
 interface AccessCredentialsModalProps {
@@ -23,10 +25,8 @@ interface AccessCredentialsModalProps {
 }
 
 /**
- * Zeigt Benutzername und Passwort eines Fremdfahrer-Zugangs zum
- * Weitergeben — direkt nach dem Anlegen und nach "Neues Passwort". Das
- * Passwort wird nicht gespeichert; nach dem Schließen ist es nicht mehr
- * abrufbar.
+ * Zeigt Benutzername und Einmalpasswort eines Fremdfahrer-Zugangs zum
+ * Weitergeben — direkt nach dem Anlegen und nach "Neues Passwort".
  */
 export function AccessCredentialsModal({ credentials, onClose }: AccessCredentialsModalProps) {
   const styles = useThemedStyles(createStyles);
@@ -40,6 +40,12 @@ export function AccessCredentialsModal({ credentials, onClose }: AccessCredentia
         .replace('{username}', creds.username)
         .replace('{password}', creds.password)
         .replace('{expiresOn}', isoToGerman(creds.expiresOn)),
+      creds.oneTimeExpiresAt
+        ? t('externalAccess', 'shareOneTimeHint').replace(
+            '{until}',
+            timestampToGerman(creds.oneTimeExpiresAt)
+          )
+        : t('externalAccess', 'shareOneTimeHintNoLimit'),
       `${t('externalAccess', 'shareOrderLogin')} ${loginUrl()}`,
     ].join('\n');
 
@@ -103,6 +109,12 @@ export function AccessCredentialsModal({ credentials, onClose }: AccessCredentia
                 <Text style={[styles.value, styles.password]} selectable>
                   {credentials.password}
                 </Text>
+                {credentials.oneTimeExpiresAt ? (
+                  <Text style={styles.passwordExpiry}>
+                    {t('externalAccess', 'validUntil')}{' '}
+                    {timestampToGerman(credentials.oneTimeExpiresAt)}
+                  </Text>
+                ) : null}
               </View>
               <View style={styles.row}>
                 <Text style={styles.label}>{t('externalAccess', 'expiresLabel')}</Text>
@@ -166,6 +178,11 @@ const createStyles = (theme: AppTheme) => {
       paddingHorizontal: Spacing.xs,
       alignSelf: 'flex-start',
       overflow: 'hidden',
+    },
+    passwordExpiry: {
+      ...Typography.subhead,
+      color: c.textSecondary,
+      marginTop: Spacing.xxs,
     },
     hint: {
       ...u.hint,

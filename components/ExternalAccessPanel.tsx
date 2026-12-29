@@ -15,6 +15,7 @@ import {
   todayIso,
 } from '@/app/services/externalDriverAccessService';
 import { type AccessCredentials, AccessCredentialsModal } from '@/components/AccessCredentialsModal';
+import { AccessPasswordStatus } from '@/components/AccessPasswordStatus';
 import { ExtendAccessOptions } from '@/components/ExtendAccessOptions';
 import { ExternalAccessChooser, NEW_ACCESS } from '@/components/ExternalAccessChooser';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
@@ -27,10 +28,12 @@ import { type ExternalOrder, reserveExternalOrderNr } from '@/app/services/exter
 import { loginUrl, openEmailDraft } from '@/lib/credentialsEmail';
 import { describeSavedPdf, type SavedPdf } from '@/lib/orderPdfFile';
 import { exportTransportauftragPdf } from '@/lib/transportauftragExport';
-import { formatDateRange, isoToGerman } from '@/lib/dateFormat';
+import { formatDateRange, isoToGerman, timestampToGerman } from '@/lib/dateFormat';
 import { extendAccessForOrder } from '@/lib/extendAccessForOrder';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+
+type OrderEmailCredentials = Omit<AccessCredentials, 'password'> & { password: string | null };
 
 interface ExternalAccessPanelProps {
   /**
@@ -184,8 +187,8 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
         .replace('{username}', access.username),
       () =>
         run(async () => {
-          const password = await resetAccessPassword(access.userId);
-          setCredentials({ username: access.username, password, expiresOn: access.expiresOn });
+          const reset = await resetAccessPassword(access.userId);
+          setCredentials({ username: access.username, expiresOn: access.expiresOn, ...reset });
         }),
       {
         confirmText: t('externalAccess', 'resetPasswordConfirmButton'),
@@ -200,12 +203,23 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
    * Aufforderung, sie anzuhängen: Der Frächter lädt sie in der App herunter
    * und landet so dort, wo er auch CMR und Rechnung hochlädt.
    */
-  const sendOrderEmail = async (creds: AccessCredentials, saved: SavedPdf | null) => {
+  const sendOrderEmail = async (creds: OrderEmailCredentials, saved: SavedPdf | null) => {
     // Über mailto geht nur reiner Text. Gliederung deshalb über Großschreibung
     // und Leerzeilen; der Link steht allein in der Zeile, damit er auffällt und
     // Outlook ihn anklickbar macht. Kurz halten: Windows kürzt lange mailto-Links.
     const stop = (date: string, until: string, company: string) =>
       [formatDateRange(date, until), company].filter(Boolean).join(', ') || '—';
+    // password null = die Firma hat schon ein eigenes, das hier niemand kennt.
+    const passwordLines = !creds.password
+      ? t('externalAccess', 'sharePasswordOwn')
+      : (creds.oneTimeExpiresAt
+          ? t('externalAccess', 'sharePasswordOneTime').replace('{until}', () =>
+              timestampToGerman(creds.oneTimeExpiresAt ?? '')
+            )
+          : t('externalAccess', 'sharePasswordOneTimeNoLimit')
+        )
+          // Als Funktion: "$&" im Passwort wäre sonst ein Platzhalter von replace.
+          .replace('{password}', () => creds.password ?? '');
     const body = t('externalAccess', 'shareOrderBody')
       .replace('{orderNr}', () => orderNr)
       .replace('{loading}', () =>
@@ -214,8 +228,7 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
       .replace('{unloading}', () => stop(unloadingDate, unloadingDateUntil, order.unloadingCompany))
       .replace('{link}', () => loginUrl())
       .replace('{username}', () => creds.username)
-      // Als Funktion: "$&" im Passwort wäre sonst ein Platzhalter von replace.
-      .replace('{password}', () => creds.password)
+      .replace('{passwordLines}', () => passwordLines)
       .replace('{expiresOn}', () => isoToGerman(creds.expiresOn));
 
     const opened = await openEmailDraft(
@@ -235,16 +248,43 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
     }
   };
 
+  // Den Stand frisch holen, nicht den vom Öffnen des Auftrags: Die Firma kann
+  // inzwischen ein eigenes Passwort gewählt haben, und das darf ein
+  // vermeintlich fehlendes oder abgelaufenes Einmalpasswort nicht überschreiben.
+  const loadShareCredentials = async (
+    access: ExternalAccess
+  ): Promise<OrderEmailCredentials | 'expired' | 'missing'> => {
+    const current = (await getAccesses()).find((item) => item.userId === access.userId);
+    if (!current) throw new Error(t('externalAccess', 'loadFailed'));
+    if (current.passwordState === 'oneTimeExpired') return 'expired';
+
+    const { username: name, expiresOn: validUntil, oneTimeExpiresAt } = current;
+    if (current.passwordState === 'own') {
+      return { username: name, password: null, expiresOn: validUntil, oneTimeExpiresAt };
+    }
+    const password = await getAccessPassword(access.userId);
+    if (!password) return 'missing';
+    return { username: name, password, expiresOn: validUntil, oneTimeExpiresAt };
+  };
+
+  const resetAndSend = async (access: ExternalAccess, saved: SavedPdf | null) => {
+    const reset = await resetAccessPassword(access.userId);
+    const creds = { username: access.username, expiresOn: access.expiresOn, ...reset };
+    setCredentials(creds);
+    await sendOrderEmail(creds, saved);
+  };
+
   /**
    * Schickt dem fremden Fahrer den Auftrag mit seinen Zugangsdaten per Mail
-   * (Outlook, lib/credentialsEmail.ts) — mit dem gespeicherten Passwort, das
-   * sich dabei nicht ändert. Vorher wird die PDF in den Auftrags-Ordner
-   * gespeichert (lib/orderPdfFile.ts), und zwar zuerst: Den Ordner-Dialog
-   * zeigt der Browser nur kurz nach dem Klick.
+   * (Outlook, lib/credentialsEmail.ts). Hat die Firma schon ein eigenes
+   * Passwort, steht in der Mail nur der Hinweis darauf. Sonst geht das
+   * Einmalpasswort mit; ein abgelaufenes wird dabei gleich ersetzt. Vorher wird
+   * die PDF in den Auftrags-Ordner gespeichert (lib/orderPdfFile.ts), und zwar
+   * zuerst: Den Ordner-Dialog zeigt der Browser nur kurz nach dem Klick.
    *
-   * Nur alte Zugänge ohne gespeichertes Passwort bekommen nach Rückfrage
-   * einmal ein neues; dann geht zusätzlich der Dialog mit den Daten auf,
-   * falls Outlook nicht aufgeht.
+   * Nur Zugänge ohne gespeichertes Einmalpasswort bekommen nach Rückfrage ein
+   * neues; dann geht zusätzlich der Dialog mit den Daten auf, falls Outlook
+   * nicht aufgeht.
    */
   const handleShareOrder = async (access: ExternalAccess) => {
     let saved: SavedPdf | null = null;
@@ -254,19 +294,20 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
       // Gleichzeitig mit der PDF laden, damit Outlook nicht später aufgeht.
       // Der leere catch verhindert nur die Meldung "unhandled rejection",
       // falls die PDF vorher scheitert; den Fehler meldet das await unten.
-      const passwordRequest = getAccessPassword(access.userId);
-      passwordRequest.catch(() => {});
+      const credentialsRequest = loadShareCredentials(access);
+      credentialsRequest.catch(() => {});
 
       saved = await exportTransportauftragPdf(order);
-      const password = await passwordRequest;
-      if (!password) {
+      const loaded = await credentialsRequest;
+      if (loaded === 'missing') {
         isPasswordMissing = true;
         return;
       }
-      await sendOrderEmail(
-        { username: access.username, password, expiresOn: access.expiresOn },
-        saved
-      );
+      if (loaded === 'expired') {
+        await resetAndSend(access, saved);
+        return;
+      }
+      await sendOrderEmail(loaded, saved);
     });
     if (!isPasswordMissing) return;
 
@@ -274,12 +315,7 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
       t('externalAccess', 'shareOrderConfirmTitle'),
       t('externalAccess', 'shareOrderConfirmMessage').replace('{username}', access.username),
       () =>
-        run(async () => {
-          const password = await resetAccessPassword(access.userId);
-          const creds = { username: access.username, password, expiresOn: access.expiresOn };
-          setCredentials(creds);
-          await sendOrderEmail(creds, saved);
-        }),
+        run(() => resetAndSend(access, saved)),
       {
         confirmText: t('externalAccess', 'shareOrderConfirmButton'),
         cancelText: t('common', 'cancel'),
@@ -344,6 +380,7 @@ export function ExternalAccessPanel({ order, onChanged }: ExternalAccessPanelPro
             {' · '}
             {orderCountText(assigned.orderCount)}
           </Text>
+          <AccessPasswordStatus access={assigned} />
 
           <View style={styles.buttonRow}>
             <FluidPressable

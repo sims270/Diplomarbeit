@@ -13,10 +13,17 @@ import { isValidUsername } from '@/lib/username';
  * Tabellen und Regeln: supabase/migrations/20260915130000_external_driver_access.sql.
  * Angelegt und gelöscht wird über die Edge Functions create-external-driver
  * und delete-external-driver, weil dabei auch das Auth-Konto entsteht bzw.
- * verschwindet; ein neues Passwort vergibt reset-external-driver-password,
+ * verschwindet; ein neues Einmalpasswort vergibt reset-external-driver-password,
  * einen neuen Benutzernamen update-external-driver. Zuweisen und Verlängern
  * laufen direkt über die Chef-Policies.
  */
+
+/**
+ * Einmalpasswort noch gültig, abgelaufen, oder schon durch ein selbst
+ * gewähltes ersetzt (20261230100000_external_one_time_password.sql).
+ */
+export type AccessPasswordState = 'oneTime' | 'oneTimeExpired' | 'own';
+
 export interface ExternalAccess {
   userId: string;
   username: string;
@@ -28,6 +35,9 @@ export interface ExternalAccess {
   /** Wie viele Fremdaufträge diesem Zugang zugewiesen sind */
   orderCount: number;
   isActive: boolean;
+  passwordState: AccessPasswordState;
+  /** Zeitstempel; null = ohne Frist (ältere Zugänge) oder eigenes Passwort. */
+  oneTimeExpiresAt: string | null;
 }
 
 export interface ExternalAccessCredentials {
@@ -36,6 +46,7 @@ export interface ExternalAccessCredentials {
   password: string;
   label: string;
   expiresOn: string;
+  oneTimeExpiresAt: string | null;
 }
 
 /**
@@ -72,11 +83,16 @@ function isActiveOn(expiresOn: string): boolean {
   return expiresOn >= todayIso();
 }
 
+function passwordStateOf(ownPasswordAt: string | null, expiresAt: string | null): AccessPasswordState {
+  if (ownPasswordAt) return 'own';
+  return expiresAt && Date.parse(expiresAt) <= Date.now() ? 'oneTimeExpired' : 'oneTime';
+}
+
 // Antwortet eine Function mit 4xx/5xx, liefert supabase-js `data: null` und
 // einen FunctionsHttpError, der nur "non-2xx status code" sagt. Die
 // eigentliche Begründung steht im JSON-Body der Antwort (error.context) —
 // ohne sie sieht der Chef nicht, ob etwa der Benutzername vergeben ist.
-async function invokeFunction<T>(name: string, body: Record<string, unknown>): Promise<T> {
+export async function invokeFunction<T>(name: string, body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke(name, { body });
   if (error) {
     const response = (error as { context?: unknown }).context;
@@ -180,7 +196,7 @@ export async function getAccesses(): Promise<ExternalAccess[]> {
   const [accounts, assignments] = await Promise.all([
     supabase
       .from('external_driver_accounts')
-      .select('user_id, username, label, expires_on, created_at')
+      .select('user_id, username, label, expires_on, created_at, own_password_at, one_time_expires_at')
       .order('label'),
     supabase
       .from('external_orders')
@@ -205,6 +221,8 @@ export async function getAccesses(): Promise<ExternalAccess[]> {
     createdAt: row.created_at,
     orderCount: counts.get(row.user_id) ?? 0,
     isActive: isActiveOn(row.expires_on),
+    passwordState: passwordStateOf(row.own_password_at, row.one_time_expires_at),
+    oneTimeExpiresAt: row.one_time_expires_at,
   }));
 }
 
@@ -301,11 +319,11 @@ export function accessErrorMessage(
 }
 
 /**
- * Das gespeicherte Passwort eines Zugangs, zum Teilen eines Auftrags. In der
+ * Das gespeicherte Einmalpasswort eines Zugangs, zum Teilen eines Auftrags. In der
  * Datenbank steht es verschlüsselt und ist für keinen Client lesbar; nur die
  * Edge Function entschlüsselt es
  * (20261202110000_encrypt_external_driver_passwords.sql). null, wenn keines
- * gespeichert ist — bis der Chef einmal ein neues erstellt.
+ * gespeichert ist, etwa weil die Firma schon ein eigenes gewählt hat.
  */
 export async function getAccessPassword(userId: string): Promise<string | null> {
   const data = await invokeFunction<{ password: string | null }>('get-external-driver-password', {
@@ -315,14 +333,17 @@ export async function getAccessPassword(userId: string): Promise<string | null> 
 }
 
 /**
- * Vergibt ein neues Zufallspasswort und gibt es zurück. Die Edge Function
- * speichert es auch verschlüsselt am Zugang; das alte gilt ab sofort nicht mehr.
+ * Vergibt ein neues Einmalpasswort. Das bisherige Passwort, auch ein selbst
+ * gewähltes, gilt ab sofort nicht mehr.
  */
-export async function resetAccessPassword(userId: string): Promise<string> {
-  const data = await invokeFunction<{ password: string }>('reset-external-driver-password', {
-    userId,
-  });
-  return data.password;
+export async function resetAccessPassword(
+  userId: string
+): Promise<{ password: string; oneTimeExpiresAt: string | null }> {
+  const data = await invokeFunction<{ password: string; oneTimeExpiresAt?: string }>(
+    'reset-external-driver-password',
+    { userId }
+  );
+  return { password: data.password, oneTimeExpiresAt: data.oneTimeExpiresAt ?? null };
 }
 
 export async function createAccess(
@@ -341,6 +362,7 @@ export async function createAccess(
     password: data.password,
     label: data.label,
     expiresOn: data.expiresOn,
+    oneTimeExpiresAt: data.oneTimeExpiresAt ?? null,
   };
 }
 

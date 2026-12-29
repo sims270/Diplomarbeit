@@ -17,11 +17,12 @@
 // Supabase Edge Function: reset-external-driver-password
 //
 // Lets an authenticated "boss" account give a subcontractor driver's
-// account ("fremder Fahrer") a new random password. Das Passwort wird
-// verschlüsselt in external_driver_passwords gespeichert
+// account ("fremder Fahrer") a new random password — wieder ein Einmalpasswort:
+// 7 Tage lang lässt sich damit ein eigenes festlegen (set-external-password).
+// Bis dahin steht es verschlüsselt in external_driver_passwords
 // (20261202110000_encrypt_external_driver_passwords.sql), damit der Chef es
-// beim Teilen eines Auftrags wieder mitschicken kann; es verschwindet mit dem
-// Zugang. Das alte Passwort gilt ab sofort nicht mehr. Braucht das Secret
+// beim Teilen eines Auftrags noch einmal mitschicken kann. Das alte Passwort,
+// auch ein selbst gewähltes, gilt ab sofort nicht mehr. Braucht das Secret
 // EXTERNAL_PASSWORD_KEY.
 //
 // Deploy: supabase functions deploy reset-external-driver-password
@@ -80,6 +81,14 @@ function randomPassword(): string {
     }
   }
   return password;
+}
+
+// So lange lässt sich mit einem Einmalpasswort ein eigenes festlegen
+// (set-external-password).
+const ONE_TIME_PASSWORD_DAYS = 7;
+
+function oneTimePasswordExpiry(): string {
+  return new Date(Date.now() + ONE_TIME_PASSWORD_DAYS * 24 * 60 * 60 * 1000).toISOString();
 }
 
 // ----------------------------------------------------- _shared/password-crypto
@@ -278,10 +287,32 @@ Deno.serve(async (req) => {
     return internalError("reset-external-driver-password", encryptError);
   }
 
+  const { data: before, error: beforeError } = await adminClient
+    .from("external_driver_accounts")
+    .select("own_password_at, one_time_expires_at")
+    .eq("user_id", userId)
+    .single();
+  if (beforeError) {
+    return internalError("reset-external-driver-password", beforeError);
+  }
+
+  // Vor dem Passwort: Bräche es dazwischen ab, gälte das Einmalpasswort sonst
+  // als selbst gewähltes und liefe nie ab.
+  const oneTimeExpiresAt = oneTimePasswordExpiry();
+  const { error: stateError } = await adminClient
+    .from("external_driver_accounts")
+    .update({ own_password_at: null, one_time_expires_at: oneTimeExpiresAt })
+    .eq("user_id", userId);
+  if (stateError) {
+    return internalError("reset-external-driver-password", stateError);
+  }
+
   const { error: updateError } = await adminClient.auth.admin.updateUserById(userId, {
     password,
   });
   if (updateError) {
+    // Das bisherige Passwort gilt weiter, also auch sein bisheriger Stand.
+    await adminClient.from("external_driver_accounts").update(before).eq("user_id", userId);
     return internalError("reset-external-driver-password", updateError);
   }
 
@@ -296,5 +327,5 @@ Deno.serve(async (req) => {
     return internalError("reset-external-driver-password", storeError);
   }
 
-  return json({ success: true, password });
+  return json({ success: true, password, oneTimeExpiresAt });
 });

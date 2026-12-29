@@ -1519,7 +1519,7 @@ export const translations = {
       orderCountMany: 'Aufträge',
       credentialsTitle: 'Zugangsdaten',
       credentialsHint:
-        'Diese Daten an den fremden Fahrer weitergeben. Das Passwort bleibt gespeichert, solange es den Zugang gibt, und geht mit „Auftrag teilen“ jederzeit erneut mit.',
+        'Diese Daten an den fremden Fahrer weitergeben. Das Einmalpasswort gilt nur für den Einstieg: Beim ersten Anmelden legt die Firma ein eigenes Passwort fest. Vergisst sie es, hier „Neues Passwort“ wählen und das neue Einmalpasswort schicken.',
       usernameLabel: 'Benutzername',
       passwordLabel: 'Passwort',
       shareButton: 'Teilen',
@@ -1529,21 +1529,35 @@ export const translations = {
       shareOrderButton: 'Auftrag teilen',
       shareOrderConfirmTitle: 'Auftrag teilen?',
       shareOrderConfirmMessage:
-        'Für den Zugang „{username}“ wird ein neues Passwort erstellt und eine Mail in Outlook geöffnet. Das bisherige Passwort gilt ab sofort nicht mehr.',
+        'Für den Zugang „{username}“ wird ein neues Einmalpasswort erstellt und eine Mail in Outlook geöffnet. Das bisherige Passwort gilt ab sofort nicht mehr.',
       shareOrderConfirmButton: 'Teilen',
       shareOrderSubject: 'Transportauftrag Nr. {orderNr}: bitte in der App öffnen',
       shareOrderBody:
-        'Guten Tag,\n\nNEUER TRANSPORTAUFTRAG NR. {orderNr}\n\nLadung: {loading}\nEntladung: {unloading}\n\n\n>>> AUFTRAG HIER IN DER APP ÖFFNEN:\n\n{link}\n\nBenutzername: {username}\nPasswort: {password}\nZugang gültig bis: {expiresOn}\n\n\nSO GEHT ES:\n1. Anmelden und den Auftrag bestätigen (Rücktritt nur innerhalb einer Stunde danach möglich, dann ist er verbindlich)\n2. Nach der Entladung den CMR hochladen und den Auftrag abschließen\n3. Die Rechnung als PDF hochladen\n\nWICHTIG: CMR und Rechnung bitte NUR IN DER APP hochladen, nicht per E-Mail schicken.',
+        'Guten Tag,\n\nNEUER TRANSPORTAUFTRAG NR. {orderNr}\n\nLadung: {loading}\nEntladung: {unloading}\n\n\n>>> AUFTRAG HIER IN DER APP ÖFFNEN:\n\n{link}\n\nBenutzername: {username}\n{passwordLines}\nZugang gültig bis: {expiresOn}\n\n\nSO GEHT ES:\n1. Anmelden und den Auftrag bestätigen (Rücktritt nur innerhalb einer Stunde danach möglich, dann ist er verbindlich)\n2. Nach der Entladung den CMR hochladen und den Auftrag abschließen\n3. Die Rechnung als PDF hochladen\n\nWICHTIG: CMR und Rechnung bitte NUR IN DER APP hochladen, nicht per E-Mail schicken.',
       shareOrderLogin: 'Anmelden unter:',
       doneButton: 'Fertig',
       shareMessage:
-        'Zugang zur TRANSLOG PRO App\nBenutzername: {username}\nPasswort: {password}\nGültig bis: {expiresOn}',
+        'Zugang zur TRANSLOG PRO App\nBenutzername: {username}\nEinmalpasswort: {password}\nZugang gültig bis: {expiresOn}',
+      shareOneTimeHint:
+        'Das Einmalpasswort gilt bis {until}. Beim ersten Anmelden ein eigenes Passwort festlegen und an alle Kollegen weitergeben, die den Zugang nutzen.',
+      shareOneTimeHintNoLimit:
+        'Beim ersten Anmelden ein eigenes Passwort festlegen und an alle Kollegen weitergeben, die den Zugang nutzen.',
+      sharePasswordOneTime:
+        'Einmalpasswort: {password} (gültig bis {until})\nBeim ersten Anmelden legen Sie ein eigenes Passwort fest. Bitte an Kollegen weitergeben, die den Zugang nutzen.',
+      sharePasswordOneTimeNoLimit:
+        'Einmalpasswort: {password}\nBeim ersten Anmelden legen Sie ein eigenes Passwort fest. Bitte an Kollegen weitergeben, die den Zugang nutzen.',
+      sharePasswordOwn:
+        'Passwort: Ihr selbst gewähltes Passwort (vergessen? Bitte bei uns melden)',
+      passwordStateOwn: 'Eigenes Passwort festgelegt',
+      passwordStateOneTime: 'Einmalpasswort, noch kein eigenes Passwort festgelegt',
+      passwordStateOneTimeUntil: 'Einmalpasswort, gültig bis {until}',
+      passwordStateExpired: 'Einmalpasswort abgelaufen, bitte ein neues schicken',
       resetPasswordButton: 'Neues Passwort',
       passwordUnreadable:
         'Das gespeicherte Passwort lässt sich nicht entschlüsseln. Mit „Neues Passwort“ ein neues erstellen und den Auftrag dann noch einmal teilen.',
       resetPasswordConfirmTitle: 'Neues Passwort erstellen?',
       resetPasswordConfirmMessage:
-        'Für den Zugang „{label}“ ({username}) wird ein neues Passwort erstellt. Das bisherige Passwort gilt ab sofort nicht mehr.',
+        'Für den Zugang „{label}“ ({username}) wird ein neues Einmalpasswort erstellt. Das bisherige Passwort gilt ab sofort nicht mehr, auch ein selbst gewähltes. Die Firma muss beim nächsten Anmelden wieder ein eigenes festlegen.',
       resetPasswordConfirmButton: 'Neues Passwort erstellen',
       extendButton: 'Verlängern',
       extendTitle: 'Zugang verlängern',
@@ -1581,7 +1595,7 @@ export const translations = {
       openOrders: 'offen:',
       extendForOrderFailed: 'Der Auftrag ist gespeichert, der Zugang ließ sich aber nicht verlängern. Bitte beim Zugang von Hand verlängern.',
       listHint:
-        'Zugänge hier oder beim Fremdauftrag anlegen; zugewiesen werden sie beim Fremdauftrag. Passwörter bleiben gespeichert, bis der Zugang gelöscht wird; nicht verlängerte Zugänge werden am Tag nach dem Ablaufdatum automatisch gelöscht.',
+        'Zugänge hier oder beim Fremdauftrag anlegen; zugewiesen werden sie beim Fremdauftrag. Das Einmalpasswort ersetzt die Firma beim ersten Anmelden durch ein eigenes; hat sie es vergessen, ein neues schicken. Nicht verlängerte Zugänge werden am Tag nach dem Ablaufdatum automatisch gelöscht.',
       listEmpty: 'Noch keine Fremdfahrer-Zugänge',
       listEmptySub: 'Lege den ersten Zugang über den Button oben an',
       createButton: '+ Zugang erstellen',
@@ -1604,6 +1618,22 @@ export const translations = {
     },
     externalDriver: {
       headerSubtitle: 'Fremdfahrer',
+      setPasswordTitle: 'Eigenes Passwort festlegen',
+      setPasswordIntro: 'Das Passwort aus der E-Mail gilt nur für den Einstieg. Lege jetzt ein eigenes fest, mit dem ihr euch ab sofort anmeldet.',
+      setPasswordShareHint: 'Nutzen mehrere Kollegen diesen Zugang, gib ihnen das neue Passwort weiter.',
+      setPasswordNew: 'Neues Passwort (mindestens 8 Zeichen)',
+      setPasswordRepeat: 'Neues Passwort wiederholen',
+      setPasswordButton: 'Passwort speichern',
+      setPasswordLogout: 'Abmelden',
+      setPasswordTooShort: 'Das Passwort muss mindestens 8 Zeichen haben.',
+      setPasswordTooLong: 'Das Passwort ist zu lang (höchstens 72 Zeichen, Umlaute zählen doppelt).',
+      setPasswordMismatch: 'Die beiden Passwörter stimmen nicht überein.',
+      setPasswordUnchanged: 'Bitte ein anderes Passwort wählen als das aus der E-Mail.',
+      setPasswordWeak: 'Das Passwort ist zu einfach. Bitte ein längeres mit Groß- und Kleinbuchstaben und Ziffern wählen.',
+      setPasswordFailed: 'Das Passwort konnte nicht gespeichert werden. Bitte noch einmal versuchen.',
+      setPasswordLoginAgain: 'Das neue Passwort ist gespeichert. Bitte damit neu anmelden.',
+      oneTimeExpiredTitle: 'Einmalpasswort abgelaufen',
+      oneTimeExpiredText: 'Bitte melde dich beim Auftraggeber, er schickt dir ein neues.',
       myOrders: 'MEINE AUFTRÄGE',
       openSection: 'OFFEN',
       completedSection: 'ERLEDIGT',
@@ -3291,7 +3321,7 @@ export const translations = {
       orderCountMany: 'orders',
       credentialsTitle: 'Login details',
       credentialsHint:
-        'Pass these details on to the external driver. The password stays stored as long as the access exists and is sent again with "Share order" at any time.',
+        'Pass these details on to the external driver. The one-time password is only for getting started: at the first login the company sets its own password. If they forget it, choose "New password" here and send them the new one-time password.',
       usernameLabel: 'Username',
       passwordLabel: 'Password',
       shareButton: 'Share',
@@ -3301,21 +3331,34 @@ export const translations = {
       shareOrderButton: 'Share order',
       shareOrderConfirmTitle: 'Share order?',
       shareOrderConfirmMessage:
-        'A new password will be created for the access "{username}" and an e-mail will open in Outlook. The previous password stops working immediately.',
+        'A new one-time password will be created for the access "{username}" and an e-mail will open in Outlook. The previous password stops working immediately.',
       shareOrderConfirmButton: 'Share',
       shareOrderSubject: 'Transport order no. {orderNr}: please open in the app',
       shareOrderBody:
-        'Hello,\n\nNEW TRANSPORT ORDER NO. {orderNr}\n\nLoading: {loading}\nUnloading: {unloading}\n\n\n>>> OPEN THE ORDER IN THE APP HERE:\n\n{link}\n\nUsername: {username}\nPassword: {password}\nAccess valid until: {expiresOn}\n\n\nHOW IT WORKS:\n1. Log in and confirm the order (you can only withdraw within one hour, after that it is binding)\n2. After unloading, upload the CMR and complete the order\n3. Upload the invoice as a PDF\n\nIMPORTANT: Please upload the CMR and invoice ONLY IN THE APP, do not send them by e-mail.',
+        'Hello,\n\nNEW TRANSPORT ORDER NO. {orderNr}\n\nLoading: {loading}\nUnloading: {unloading}\n\n\n>>> OPEN THE ORDER IN THE APP HERE:\n\n{link}\n\nUsername: {username}\n{passwordLines}\nAccess valid until: {expiresOn}\n\n\nHOW IT WORKS:\n1. Log in and confirm the order (you can only withdraw within one hour, after that it is binding)\n2. After unloading, upload the CMR and complete the order\n3. Upload the invoice as a PDF\n\nIMPORTANT: Please upload the CMR and invoice ONLY IN THE APP, do not send them by e-mail.',
       shareOrderLogin: 'Log in at:',
       doneButton: 'Done',
       shareMessage:
-        'Access to the TRANSLOG PRO app\nUsername: {username}\nPassword: {password}\nValid until: {expiresOn}',
+        'Access to the TRANSLOG PRO app\nUsername: {username}\nOne-time password: {password}\nAccess valid until: {expiresOn}',
+      shareOneTimeHint:
+        'The one-time password is valid until {until}. Set your own password at the first login and pass it on to all colleagues who use this access.',
+      shareOneTimeHintNoLimit:
+        'Set your own password at the first login and pass it on to all colleagues who use this access.',
+      sharePasswordOneTime:
+        'One-time password: {password} (valid until {until})\nYou set your own password at the first login. Please pass it on to colleagues who use this access.',
+      sharePasswordOneTimeNoLimit:
+        'One-time password: {password}\nYou set your own password at the first login. Please pass it on to colleagues who use this access.',
+      sharePasswordOwn: 'Password: the one you chose yourself (forgotten? Please contact us)',
+      passwordStateOwn: 'Own password set',
+      passwordStateOneTime: 'One-time password, no own password set yet',
+      passwordStateOneTimeUntil: 'One-time password, valid until {until}',
+      passwordStateExpired: 'One-time password expired, please send a new one',
       resetPasswordButton: 'New password',
       passwordUnreadable:
         'The stored password cannot be decrypted. Create a new one with "New password", then share the order again.',
       resetPasswordConfirmTitle: 'Create a new password?',
       resetPasswordConfirmMessage:
-        'A new password will be created for the access "{label}" ({username}). The previous password stops working immediately.',
+        'A new one-time password will be created for the access "{label}" ({username}). The previous password stops working immediately, including one they chose themselves. The company has to set its own again at the next login.',
       resetPasswordConfirmButton: 'Create new password',
       extendButton: 'Extend',
       extendTitle: 'Extend access',
@@ -3353,7 +3396,7 @@ export const translations = {
       openOrders: 'open:',
       extendForOrderFailed: 'The order is saved, but the access could not be extended. Please extend it manually.',
       listHint:
-        'Create accesses here or on the external order; they are assigned on the external order. Passwords stay stored until the access is deleted; accesses that are not extended are deleted automatically the day after they expire.',
+        'Create accesses here or on the external order; they are assigned on the external order. The company replaces the one-time password with its own at the first login; if they forget it, send a new one. Accesses that are not extended are deleted automatically the day after they expire.',
       listEmpty: 'No external driver accesses yet',
       listEmptySub: 'Create the first access using the button above',
       createButton: '+ Create access',
@@ -3376,6 +3419,22 @@ export const translations = {
     },
     externalDriver: {
       headerSubtitle: 'External driver',
+      setPasswordTitle: 'Set your own password',
+      setPasswordIntro: 'The password from the e-mail is only for getting started. Set your own now and use it to log in from here on.',
+      setPasswordShareHint: 'If several colleagues use this access, pass the new password on to them.',
+      setPasswordNew: 'New password (at least 8 characters)',
+      setPasswordRepeat: 'Repeat new password',
+      setPasswordButton: 'Save password',
+      setPasswordLogout: 'Log out',
+      setPasswordTooShort: 'The password must be at least 8 characters.',
+      setPasswordTooLong: 'The password is too long (at most 72 characters, accented letters count twice).',
+      setPasswordMismatch: 'The two passwords do not match.',
+      setPasswordUnchanged: 'Please choose a different password from the one in the e-mail.',
+      setPasswordWeak: 'The password is too simple. Please choose a longer one with upper- and lowercase letters and digits.',
+      setPasswordFailed: 'The password could not be saved. Please try again.',
+      setPasswordLoginAgain: 'The new password is saved. Please log in again with it.',
+      oneTimeExpiredTitle: 'One-time password expired',
+      oneTimeExpiredText: 'Please contact the client, they will send you a new one.',
       myOrders: 'MY ORDERS',
       openSection: 'OPEN',
       completedSection: 'COMPLETED',

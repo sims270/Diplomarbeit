@@ -7,11 +7,11 @@
 // Fremdaufträge der Zugang sieht, weist die App danach getrennt zu
 // (external_orders.assigned_external_user_id).
 //
-// Das Passwort wird verschlüsselt in external_driver_passwords gespeichert
-// (20261202110000_encrypt_external_driver_passwords.sql), damit der Chef es
-// beim Teilen eines Auftrags wieder mitschicken kann. Es verschwindet mit dem
-// Zugang — beim Löschen durch den Chef oder automatisch nach Ablauf. Braucht
-// das Secret EXTERNAL_PASSWORD_KEY.
+// Das Passwort ist ein Einmalpasswort: 7 Tage lang lässt sich damit ein eigenes
+// festlegen (set-external-password). Bis dahin steht es verschlüsselt in
+// external_driver_passwords (20261202110000_encrypt_external_driver_passwords.sql),
+// damit der Chef es beim Teilen eines Auftrags noch einmal mitschicken kann.
+// Braucht das Secret EXTERNAL_PASSWORD_KEY.
 // Ein neues Passwort vergibt reset-external-driver-password.
 //
 // Deploy: supabase functions deploy create-external-driver
@@ -20,7 +20,7 @@ import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { corsHeaders, json } from "../_shared/cors.ts";
 import { internalError } from "../_shared/errors.ts";
 import { isValidUsername, usernameToEmail } from "../_shared/email.ts";
-import { randomPassword } from "../_shared/password.ts";
+import { oneTimePasswordExpiry, randomPassword } from "../_shared/password.ts";
 import { encryptPassword, loadPasswordKey } from "../_shared/password-crypto.ts";
 import { verifyBoss } from "../_shared/verify-boss.ts";
 
@@ -130,6 +130,7 @@ Deno.serve(async (req) => {
   }
 
   const password = randomPassword();
+  const oneTimeExpiresAt = oneTimePasswordExpiry();
 
   // Vor dem Anlegen: Fehlt das Secret, soll gar kein Konto entstehen.
   let key: CryptoKey;
@@ -171,6 +172,7 @@ Deno.serve(async (req) => {
         username: created.username,
         label,
         expires_on: expiresOn,
+        one_time_expires_at: oneTimeExpiresAt,
         created_by: caller.id,
       });
 
@@ -193,5 +195,6 @@ Deno.serve(async (req) => {
     password,
     label,
     expiresOn,
+    oneTimeExpiresAt,
   });
 });

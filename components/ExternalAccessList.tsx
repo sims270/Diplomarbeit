@@ -13,6 +13,7 @@ import {
   todayIso,
 } from '@/app/services/externalDriverAccessService';
 import { type AccessCredentials, AccessCredentialsModal } from '@/components/AccessCredentialsModal';
+import { AccessPasswordStatus } from '@/components/AccessPasswordStatus';
 import { ExternalAccessChooser, NEW_ACCESS } from '@/components/ExternalAccessChooser';
 import { ExtendAccessOptions } from '@/components/ExtendAccessOptions';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
@@ -181,8 +182,8 @@ export function ExternalAccessList() {
         .replace('{username}', access.username),
       () =>
         runAccessAction(access.userId, async () => {
-          const password = await resetAccessPassword(access.userId);
-          setCredentials({ username: access.username, password, expiresOn: access.expiresOn });
+          const reset = await resetAccessPassword(access.userId);
+          setCredentials({ username: access.username, expiresOn: access.expiresOn, ...reset });
         }),
       {
         confirmText: t('externalAccess', 'resetPasswordConfirmButton'),
@@ -331,6 +332,7 @@ export function ExternalAccessList() {
                 {' · '}
                 {orderCountText(item.orderCount)}
               </Text>
+              <AccessPasswordStatus access={item} />
 
               {isRenaming ? (
                 <View style={styles.renameBox}>

@@ -58,7 +58,11 @@ Fuhrunternehmen — Aufträge, Fahrer, Fuhrpark, Tankliste, Rechnungen, plus
   Datei mit inline eingefügten `_shared`-Helfern** zum Einfügen im Dashboard-Editor.
   Wird aus der Repo-Fassung abgeleitet: bei Änderungen an einer Function **beide**
   Fassungen aktualisieren.
-- Passwörter der Fremdfahrer stehen verschlüsselt in `external_driver_passwords`
+- Fremdfahrer bekommen ein Einmalpasswort (7 Tage) und legen beim ersten Anmelden ein
+  eigenes fest (`set-external-password`, `components/SetPasswordStep.tsx`). Erzwungen in
+  `public.has_active_external_access()`: ohne `own_password_at` keine Daten, neue
+  Funktionen für Fremdfahrer müssen sie prüfen. Vergessen: Chef schickt ein neues.
+- Nur das Einmalpasswort steht verschlüsselt in `external_driver_passwords`
   (kein Client-Zugriff, `_shared/password-crypto.ts`). Schlüssel: Secret
   `EXTERNAL_PASSWORD_KEY` der Edge Functions, je Projekt ein eigener. Passwörter der
   eigenen Fahrer werden nirgends gespeichert.
