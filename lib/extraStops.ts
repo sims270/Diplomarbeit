@@ -90,6 +90,28 @@ export function cleanStops(stops: ExtraStop[]): ExtraStop[] {
     );
 }
 
+/**
+ * Firma aus der Auswahlliste in eine weitere Stelle übernehmen — wie bei der
+ * ersten Stelle samt Adresse; ohne hinterlegte Adresse bleibt die alte stehen.
+ * `field` sagt, aus welcher Liste gewählt wurde: 'loadingCompany' für die
+ * Ladestellen, sonst die Entladestellen.
+ */
+export function pickStopCompany<
+  T extends { extraLoadingStops: ExtraStop[]; extraUnloadingStops: ExtraStop[] },
+>(
+  form: T,
+  field: string,
+  index: number,
+  option: { name?: string; value?: string; address: string }
+): Partial<T> {
+  const key = field === 'loadingCompany' ? 'extraLoadingStops' : 'extraUnloadingStops';
+  const name = option.value ?? option.name ?? '';
+  const stops = form[key].map((stop, i) =>
+    i === index ? { ...stop, company: name, address: option.address || stop.address } : stop
+  );
+  return { [key]: stops } as Partial<T>;
+}
+
 /** Die Firma der Stelle, sonst die der ersten Stelle. */
 export function companyOf(stop: ExtraStop, firstCompany: string): string {
   return (stop.company ?? '').trim() || firstCompany.trim();

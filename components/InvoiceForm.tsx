@@ -13,7 +13,9 @@ import {
   type InvoiceHeader,
   type InvoiceItem,
 } from '@/app/services/invoiceService';
+import { getOrderDirection } from '@/app/services/revenueListService';
 import { DateField } from '@/components/DateField';
+import { DirectionInput } from '@/components/DirectionInput';
 import { BlurSurface } from '@/components/fluid/BlurSurface';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Layout, Radius, Spacing, Typography } from '@/constants/theme';
@@ -715,6 +717,9 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
               </Text>
             );
           })()}
+          {/* Für die Umsatzliste: Richtung gleich hier eintragen, nicht erst
+              in der Liste. Nur eigene Komplettladungen haben eine. */}
+          {!item.external && item.orderId ? <ItemDirection orderId={item.orderId} /> : null}
         </View>
       ))}
 
@@ -892,10 +897,48 @@ export function InvoiceForm({ orderId, orderNr, billingCompany }: InvoiceFormPro
   );
 }
 
+/**
+ * Richtungsfeld einer Position — dasselbe wie in der Umsatzliste, gespeichert
+ * sofort am Auftrag. Beilader haben keine Richtung, dann bleibt es weg.
+ */
+function ItemDirection({ orderId }: { orderId: string }) {
+  const styles = useThemedStyles(createStyles);
+  const [state, setState] = useState<{ direction: string; cargoType: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getOrderDirection(orderId)
+      .then((loaded) => {
+        if (active) setState(loaded);
+      })
+      // Ohne Richtungsfeld bleibt die Rechnung voll benutzbar; nachtragen
+      // geht weiter in der Umsatzliste.
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [orderId]);
+
+  if (!state || state.cargoType === 'beilader') return null;
+
+  return (
+    <View style={styles.directionBlock}>
+      <DirectionInput
+        orderId={orderId}
+        savedDirection={state.direction}
+        onSaved={(direction) => setState((prev) => (prev ? { ...prev, direction } : prev))}
+      />
+    </View>
+  );
+}
+
 const createStyles = (theme: AppTheme) => {
   const { c } = theme;
   const u = uiStyles(theme);
   return StyleSheet.create({
+    directionBlock: {
+      marginTop: Spacing.sm,
+    },
     pair: u.pair,
     pairItem: u.pairItem,
     sectionTitle: u.sectionTitle,

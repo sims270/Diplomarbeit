@@ -33,7 +33,8 @@ import { EuroAmountInput } from '@/components/EuroAmountInput';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert } from '@/lib/alert';
-import { cleanStops, hasInvalidDateRange } from '@/lib/extraStops';
+import { cleanStops, hasInvalidDateRange, pickStopCompany } from '@/lib/extraStops';
+import { UnloadingStopDetails } from '@/components/UnloadingStopDetails';
 import { formatEuro, PAYMENT_TERMS_OPTIONS, VEHICLE_TYPE_OPTIONS } from '@/lib/transportauftragPdf';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
@@ -154,16 +155,21 @@ export function ExternalOrderForm({
   const [unloadingSites, setUnloadingSites] = useState<UnloadingSite[]>([]);
   const [activePicker, setActivePicker] = useState<PickerField | null>(null);
   const [companySearch, setCompanySearch] = useState('');
+  // Firmenliste für eine weitere Lade-/Entladestelle: deren Index, sonst null.
+  const [stopTarget, setStopTarget] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const hasExtraUnloading = form.extraUnloadingStops.length > 0;
 
   // "Neue Firma anlegen" aus der Liste: für welches Feld, mit welchem Namen.
   type CompanyField = 'loadingCompany' | 'clientCompany' | 'recipientCompany';
   const [newCompanyFor, setNewCompanyFor] = useState<CompanyField | null>(null);
   const [newCompanyName, setNewCompanyName] = useState('');
+  // Bei weiteren Stellen nicht: Die neue Firma landete sonst bei der ersten.
   const canCreateCompany =
-    activePicker === 'loadingCompany' ||
-    activePicker === 'clientCompany' ||
-    activePicker === 'recipientCompany';
+    stopTarget === null &&
+    (activePicker === 'loadingCompany' ||
+      activePicker === 'clientCompany' ||
+      activePicker === 'recipientCompany');
   const startNewCompany = () => {
     setNewCompanyName(companySearch);
     setNewCompanyFor(activePicker as CompanyField);
@@ -278,8 +284,9 @@ export function ExternalOrderForm({
         )
       : pickerOptions;
 
-  const openPicker = (field: PickerField) => {
+  const openPicker = (field: PickerField, stopIndex: number | null = null) => {
     setCompanySearch('');
+    setStopTarget(stopIndex);
     setActivePicker(field);
     // Jedes Mal neu: Die Vorschläge hängen an der gerade eingetragenen
     // Ladefirma.
@@ -296,6 +303,11 @@ export function ExternalOrderForm({
   // Entladestelle.
   const pickOption = (option: SiteCompany) => {
     const field = activePicker as PickerField;
+    if (stopTarget !== null) {
+      setForm((prev) => ({ ...prev, ...pickStopCompany(prev, field, stopTarget, option) }));
+      setActivePicker(null);
+      return;
+    }
     setForm((prev) => {
       const next = { ...prev, [field]: option.name };
       if (option.address) {
@@ -512,22 +524,37 @@ export function ExternalOrderForm({
         value={form.loadingAddress}
         onChangeText={set('loadingAddress')}
       />
-      <TextInput
-        placeholderTextColor={c.placeholder}
-        keyboardAppearance={scheme}
-        style={styles.input}
-        placeholder={t('chefExternalOrder', 'loadingNumberLabel')}
-        value={form.loadingNumber}
-        onChangeText={set('loadingNumber')}
-      />
-      <TextInput
-        placeholderTextColor={c.placeholder}
-        keyboardAppearance={scheme}
-        style={styles.input}
-        placeholder={t('chefExternalOrder', 'cargoDescriptionLabel')}
-        value={form.cargoDescription}
-        onChangeText={set('cargoDescription')}
-      />
+      {hasExtraUnloading ? (
+        <UnloadingStopDetails
+          reference={form.loadingNumber}
+          cargo={form.cargoDescription}
+          onChangeReference={set('loadingNumber')}
+          onChangeCargo={set('cargoDescription')}
+          unloadingStops={form.extraUnloadingStops}
+          onChangeUnloadingStops={(stops) =>
+            setForm((prev) => ({ ...prev, extraUnloadingStops: stops }))
+          }
+        />
+      ) : (
+        <>
+          <TextInput
+            placeholderTextColor={c.placeholder}
+            keyboardAppearance={scheme}
+            style={styles.input}
+            placeholder={t('chefExternalOrder', 'loadingNumberLabel')}
+            value={form.loadingNumber}
+            onChangeText={set('loadingNumber')}
+          />
+          <TextInput
+            placeholderTextColor={c.placeholder}
+            keyboardAppearance={scheme}
+            style={styles.input}
+            placeholder={t('chefExternalOrder', 'cargoDescriptionLabel')}
+            value={form.cargoDescription}
+            onChangeText={set('cargoDescription')}
+          />
+        </>
+      )}
       <TextInput
         placeholderTextColor={c.placeholder}
         keyboardAppearance={scheme}
@@ -545,6 +572,7 @@ export function ExternalOrderForm({
         firstCompany={form.loadingCompany}
         stops={form.extraLoadingStops}
         onChange={(stops) => setForm((prev) => ({ ...prev, extraLoadingStops: stops }))}
+        onPickCompany={(index) => openPicker('loadingCompany', index)}
       />
 
         </View>
@@ -602,6 +630,7 @@ export function ExternalOrderForm({
         firstCompany={form.unloadingCompany}
         stops={form.extraUnloadingStops}
         onChange={(stops) => setForm((prev) => ({ ...prev, extraUnloadingStops: stops }))}
+        onPickCompany={(index) => openPicker('unloadingCompany', index)}
       />
 
         </View>

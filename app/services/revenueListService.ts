@@ -1,4 +1,5 @@
 import { fetchAll } from '@/lib/fetchAll';
+import { positionTotal } from '@/lib/invoiceTotals';
 import { supabase } from '@/lib/supabase';
 import type { CargoType } from './orderService';
 
@@ -18,6 +19,11 @@ export interface RevenueTrip {
   cargoType: CargoType;
   /** ISO 'YYYY-MM-DD' — Ladedatum, sonst Entladedatum; leer, wenn beides fehlt. */
   date: string;
+  /**
+   * ISO 'YYYY-MM-DD' — bestimmt den Monat: Die Fahrt zählt dort, wo
+   * abgeladen wird (Entladedatum, sonst Ladedatum). Wie im Excel-Export.
+   */
+  monthDate: string;
   licensePlate: string | null;
   freightKm: number | null;
   emptyKm: number | null;
@@ -33,6 +39,14 @@ export interface RevenueTrip {
 
 /** Vorschläge unter dem Richtungsfeld — die häufigsten Einträge der bisherigen Liste. */
 export const DIRECTION_SUGGESTIONS = ['hin', 'her', 'hin - her'];
+
+interface InvoiceItemRow {
+  order_id: string | null;
+  preis: string | number | null;
+  diesel_prozent: string | number | null;
+  diesel_betrag: string | number | null;
+  stopp_betrag: string | number | null;
+}
 
 interface RevenueOrderRow {
   id: string;
@@ -60,8 +74,12 @@ export async function getRevenueTrips(): Promise<RevenueTrip[]> {
         .order('id')
         .range(from, to)
     ),
-    fetchAll<{ order_id: string | null; preis: string | number | null }>((from, to) =>
-      supabase.from('invoice_items').select('order_id, preis').order('id').range(from, to)
+    fetchAll<InvoiceItemRow>((from, to) =>
+      supabase
+        .from('invoice_items')
+        .select('order_id, preis, diesel_prozent, diesel_betrag, stopp_betrag')
+        .order('id')
+        .range(from, to)
     ),
     fetchAll<{ order_id: string; preis: string | number | null }>((from, to) =>
       supabase.from('order_prices').select('order_id, preis').order('order_id').range(from, to)
@@ -69,10 +87,14 @@ export async function getRevenueTrips(): Promise<RevenueTrip[]> {
   ]);
 
   // numeric kommt aus PostgREST als String.
+  const num = (value: string | number | null) => (value === null ? null : Number(value));
+
+  // Wie im Excel-Export (export-revenue-list): Preis der Rechnung samt
+  // Stoppzuschlag und Dieselzuschlag — der Betrag, den der Kunde zahlt.
   const prices = new Map<string, number | null>(
     invoiceItems.map((row) => [
       row.order_id as string,
-      row.preis === null ? null : Number(row.preis),
+      positionTotal(num(row.preis), num(row.diesel_prozent), num(row.diesel_betrag), num(row.stopp_betrag)),
     ])
   );
 
@@ -85,6 +107,7 @@ export async function getRevenueTrips(): Promise<RevenueTrip[]> {
     orderNr: row.order_nr,
     cargoType: (row.cargo_type as CargoType | null) ?? 'komplett',
     date: row.loading_date ?? row.unloading_date ?? '',
+    monthDate: row.unloading_date ?? row.loading_date ?? '',
     licensePlate: row.license_plate ?? null,
     freightKm: row.freight_km ?? null,
     emptyKm: row.empty_km ?? null,
@@ -95,6 +118,27 @@ export async function getRevenueTrips(): Promise<RevenueTrip[]> {
     creditNote: row.credit_note === true,
     direction: row.direction ?? '',
   }));
+}
+
+/**
+ * Richtung und Ladungsart eines eigenen Auftrags — für das Richtungsfeld in
+ * der Rechnung. null, wenn es kein eigener Auftrag ist (Fremdauftrag).
+ */
+export async function getOrderDirection(
+  orderId: string
+): Promise<{ direction: string; cargoType: CargoType } | null> {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('direction, cargo_type')
+    .eq('id', orderId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  return {
+    direction: data.direction ?? '',
+    cargoType: (data.cargo_type as CargoType | null) ?? 'komplett',
+  };
 }
 
 /**

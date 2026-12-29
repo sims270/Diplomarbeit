@@ -19,18 +19,25 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
  *
  * Kein eigener Zustand: angehakt heißt "es gibt weitere Stellen". Abhaken
  * entfernt sie wieder.
+ *
+ * Bei den Entladestellen stehen Referenz und Ladegut nicht hier, sondern
+ * links bei der Ladestelle (UnloadingStopDetails) — dort trägt der Chef ein,
+ * was er beim Laden für welche Entladestelle bekommt.
  */
 export function ExtraStopsEditor({
   kind,
   stops,
   onChange,
   firstCompany,
+  onPickCompany,
 }: {
   kind: 'loading' | 'unloading';
   stops: ExtraStop[];
   onChange: (stops: ExtraStop[]) => void;
   /** Firma der ersten Stelle — steht als Vorschlag im leeren Firmenfeld. */
   firstCompany: string;
+  /** Öffnet die Firmenliste des Formulars für die Stelle mit diesem Index. */
+  onPickCompany?: (index: number) => void;
 }) {
   const styles = useThemedStyles(createStyles);
   const { c, scheme } = useAppTheme();
@@ -99,18 +106,28 @@ export function ExtraStopsEditor({
               />
             </View>
           </View>
-          <TextInput
-            placeholderTextColor={c.placeholder}
-            keyboardAppearance={scheme}
-            style={styles.input}
-            placeholder={
-              firstCompany.trim()
-                ? t('extraStops', 'companyPlaceholderSame').replace('{company}', firstCompany.trim())
-                : t('extraStops', 'companyLabel')
-            }
-            value={stop.company}
-            onChangeText={update(index, 'company')}
-          />
+          <View style={styles.comboRow}>
+            <TextInput
+              placeholderTextColor={c.placeholder}
+              keyboardAppearance={scheme}
+              style={[styles.input, styles.comboInput]}
+              placeholder={
+                firstCompany.trim()
+                  ? t('extraStops', 'companyPlaceholderSame').replace('{company}', firstCompany.trim())
+                  : t('extraStops', 'companyLabel')
+              }
+              value={stop.company}
+              onChangeText={update(index, 'company')}
+            />
+            {onPickCompany && (
+              <FluidPressable
+                style={styles.comboChevronButton}
+                onPress={() => onPickCompany(index)}
+              >
+                <Text style={styles.selectChevron}>▾</Text>
+              </FluidPressable>
+            )}
+          </View>
           <TextInput
             placeholderTextColor={c.placeholder}
             keyboardAppearance={scheme}
@@ -119,22 +136,26 @@ export function ExtraStopsEditor({
             value={stop.address}
             onChangeText={update(index, 'address')}
           />
-          <TextInput
-            placeholderTextColor={c.placeholder}
-            keyboardAppearance={scheme}
-            style={styles.input}
-            placeholder={t('extraStops', 'referenceLabel')}
-            value={stop.reference}
-            onChangeText={update(index, 'reference')}
-          />
-          <TextInput
-            placeholderTextColor={c.placeholder}
-            keyboardAppearance={scheme}
-            style={styles.input}
-            placeholder={t('extraStops', 'cargoLabel')}
-            value={stop.cargo}
-            onChangeText={update(index, 'cargo')}
-          />
+          {isLoading && (
+            <>
+              <TextInput
+                placeholderTextColor={c.placeholder}
+                keyboardAppearance={scheme}
+                style={styles.input}
+                placeholder={t('extraStops', 'referenceLabel')}
+                value={stop.reference}
+                onChangeText={update(index, 'reference')}
+              />
+              <TextInput
+                placeholderTextColor={c.placeholder}
+                keyboardAppearance={scheme}
+                style={styles.input}
+                placeholder={t('extraStops', 'cargoLabel')}
+                value={stop.cargo}
+                onChangeText={update(index, 'cargo')}
+              />
+            </>
+          )}
         </View>
       ))}
 
@@ -191,6 +212,22 @@ const createStyles = (theme: AppTheme) => {
       marginBottom: Spacing.xs,
     },
     input: u.input,
+    // Firmenfeld mit Auswahlknopf wie bei der ersten Stelle (OwnOrderForm).
+    comboRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: Spacing.xs,
+    },
+    comboInput: {
+      flex: 1,
+    },
+    comboChevronButton: {
+      ...u.field,
+      width: 48,
+      paddingHorizontal: 0,
+      justifyContent: 'center',
+    },
+    selectChevron: u.chevron,
     timeRow: {
       flexDirection: 'row',
       gap: Spacing.xs,

@@ -1,22 +1,17 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useAuth } from '@/app/context/AuthContext';
-import {
-  DIRECTION_SUGGESTIONS,
-  getRevenueTrips,
-  setOrderDirection,
-  type RevenueTrip,
-} from '@/app/services/revenueListService';
+import { getRevenueTrips, type RevenueTrip } from '@/app/services/revenueListService';
+import { DirectionInput } from '@/components/DirectionInput';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Layout, Radius, shadow, Spacing, Typography } from '@/constants/theme';
 import { type AppTheme, useAppTheme, useThemedStyles } from '@/hooks/use-app-theme';
 import { uiStyles } from '@/constants/ui-styles';
 import { useTranslation } from '@/hooks/use-translation';
-import { showAlert } from '@/lib/alert';
 import { isoToGerman } from '@/lib/dateFormat';
 import { plateKey } from '@/lib/plateKey';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 /**
  * Die Umsatzliste aus Sicht des Chefs: Hier trägt er zu jeder erledigten
@@ -102,14 +97,15 @@ export function DirectionSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshSignal]);
 
-  // Monat und Kennzeichen aus der Leiste oben im Tab. Fahrten ohne Lade- und
+  // Monat und Kennzeichen aus der Leiste oben im Tab. Eine Fahrt gehört in den
+  // Monat, in dem abgeladen wird (monthDate). Fahrten ohne Lade- und
   // Entladedatum lassen sich keinem Monat zuordnen — sie stehen deshalb in
   // jedem Monat, statt nirgends mehr aufzutauchen.
   const inScope = useMemo(
     () =>
       trips.filter(
         (trip) =>
-          (!trip.date || trip.date.startsWith(month)) &&
+          (!trip.monthDate || trip.monthDate.startsWith(month)) &&
           (selectedPlate === null ||
             (trip.licensePlate !== null && plateKey(trip.licensePlate) === selectedPlate))
       ),
@@ -215,30 +211,10 @@ function TripRow({
   onOpenOrder: () => void;
 }) {
   const styles = useThemedStyles(createStyles);
-  const { c, scheme } = useAppTheme();
   const { t } = useTranslation();
-  const [direction, setDirection] = useState(trip.direction);
-  const [isSaving, setIsSaving] = useState(false);
 
   const isBeilader = trip.cargoType === 'beilader';
   const complete = !isIncomplete(trip);
-
-  const save = async (value: string) => {
-    setIsSaving(true);
-    try {
-      await setOrderDirection(trip.orderId, value);
-      const saved = value.trim();
-      setDirection(saved);
-      onSaved(trip.orderId, saved);
-    } catch (error) {
-      showAlert(
-        t('common', 'error'),
-        error instanceof Error ? error.message : t('chefUmsatzliste', 'alertSaveFailed')
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  };
 
   return (
     <View style={[styles.card, complete && styles.cardComplete]}>
@@ -252,12 +228,19 @@ function TripRow({
       </View>
 
       <Text style={styles.cardMeta}>
-        {[
-          `${t('chefUmsatzliste', 'orderLabel')} ${trip.orderNr}`,
+        {/* Antippen öffnet den Auftrag — so sieht man, welcher es genau war. */}
+        <Text
+          style={styles.orderLink}
+          onPress={onOpenOrder}
+          accessibilityRole="link"
+        >
+          {`${t('chefUmsatzliste', 'orderLabel')} ${trip.orderNr}`}
+        </Text>
+        {` · ${
           isBeilader
             ? t('chefUmsatzliste', 'beilader')
-            : `${formatKm(trip.freightKm)} km · ${formatKm(trip.emptyKm)} ${t('chefUmsatzliste', 'emptyKm')}`,
-        ].join(' · ')}
+            : `${formatKm(trip.freightKm)} km · ${formatKm(trip.emptyKm)} ${t('chefUmsatzliste', 'emptyKm')}`
+        }`}
       </Text>
 
       <FluidPressable onPress={onOpenOrder} style={styles.priceLine}>
@@ -276,63 +259,11 @@ function TripRow({
       </FluidPressable>
 
       {!isBeilader && (
-        <>
-          <View style={styles.directionRow}>
-            <View style={styles.directionField}>
-              <Text style={styles.label}>{t('chefUmsatzliste', 'directionLabel')}</Text>
-              <TextInput
-                placeholderTextColor={c.placeholder}
-                keyboardAppearance={scheme}
-                style={styles.input}
-                value={direction}
-                onChangeText={setDirection}
-                placeholder={t('chefUmsatzliste', 'directionPlaceholder')}
-                editable={!isSaving}
-                onSubmitEditing={() => save(direction)}
-              />
-            </View>
-            <FluidPressable
-              style={[styles.saveButton, isSaving && styles.buttonDisabled]}
-              onPress={() => save(direction)}
-              disabled={isSaving}
-            >
-              {isSaving ? (
-                <ActivityIndicator size="small" color="white" />
-              ) : (
-                <Text style={styles.saveButtonText}>
-                  {direction.trim() && direction.trim() === trip.direction
-                    ? '✓'
-                    : t('chefUmsatzliste', 'saveButton')}
-                </Text>
-              )}
-            </FluidPressable>
-          </View>
-
-          {/* Ein Tippen auf einen Vorschlag speichert gleich — das ist der
-              Normalfall, für "FR - DE" bleibt das Textfeld. */}
-          <View style={styles.suggestionRow}>
-            {DIRECTION_SUGGESTIONS.map((suggestion) => (
-              <FluidPressable
-                key={suggestion}
-                style={[
-                  styles.suggestionChip,
-                  trip.direction === suggestion && styles.filterChipActive,
-                ]}
-                onPress={() => save(suggestion)}
-                disabled={isSaving}
-              >
-                <Text
-                  style={[
-                    styles.suggestionText,
-                    trip.direction === suggestion && styles.filterTextActive,
-                  ]}
-                >
-                  {suggestion}
-                </Text>
-              </FluidPressable>
-            ))}
-          </View>
-        </>
+        <DirectionInput
+          orderId={trip.orderId}
+          savedDirection={trip.direction}
+          onSaved={(direction) => onSaved(trip.orderId, direction)}
+        />
       )}
     </View>
   );
@@ -451,22 +382,11 @@ const createStyles = (theme: AppTheme) => {
       color: c.textSecondary,
       marginTop: Spacing.xxs,
     },
-    input: {
-      ...u.input,
-      marginBottom: 0,
-      paddingHorizontal: Spacing.sm,
-      backgroundColor: c.surfaceSecondary,
-      borderColor: 'transparent',
-      fontVariant: ['tabular-nums'],
+    orderLink: {
+      fontWeight: '600',
+      color: c.tint,
+      textDecorationLine: 'underline',
     },
-    saveButton: {
-      ...u.primaryButton,
-      minHeight: 48,
-      minWidth: 96,
-      paddingHorizontal: Spacing.md,
-    },
-    saveButtonText: u.primaryButtonText,
-    buttonDisabled: u.disabled,
     priceLine: {
       alignSelf: 'flex-start',
       minHeight: Layout.minTouch,
@@ -483,40 +403,6 @@ const createStyles = (theme: AppTheme) => {
       ...Typography.subhead,
       fontWeight: '700',
       color: c.tint,
-    },
-    directionRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      gap: Spacing.xs,
-    },
-    directionField: {
-      flex: 1,
-    },
-    label: {
-      ...Typography.caption2,
-      fontWeight: '600',
-      color: c.textSecondary,
-      textTransform: 'uppercase',
-      letterSpacing: 0.4,
-      marginBottom: Spacing.xxs,
-    },
-    suggestionRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: Spacing.xs - 2,
-      marginTop: Spacing.sm,
-    },
-    suggestionChip: {
-      minHeight: Layout.minTouch,
-      justifyContent: 'center',
-      borderRadius: Radius.pill,
-      paddingHorizontal: Spacing.md,
-      backgroundColor: c.surfaceTertiary,
-    },
-    suggestionText: {
-      ...Typography.subhead,
-      fontWeight: '600',
-      color: c.text,
     },
   });
 };

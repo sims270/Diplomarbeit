@@ -6,6 +6,10 @@
 // Fahrt Datum, Frachtkilometer, Leerkilometer, Preis und Richtung. In der
 // gelben Spalte rechts daneben die Beträge der Beilader.
 //
+// Monat für Monat untereinander: Eine Fahrt zählt in den Monat, in dem
+// abgeladen wird. Nach jedem Monat die Summen von km, Leer-km, Preis und
+// Beilader, darunter "Gesamt" (Preis + Beilader), dann eine leere Zeile.
+//
 // Woher die Werte kommen:
 //   Datum          Ladedatum des Auftrags (sonst Entladedatum, sonst der
 //                  Tag, an dem der Fahrer ihn erledigt hat)
@@ -67,6 +71,8 @@ interface PlateRow {
 interface Trip {
   orderNr: string;
   date: string | null;
+  /** 'YYYY-MM' — der Monat, in dem abgeladen wurde (monthDate). */
+  month: string;
   freightKm: number | null;
   emptyKm: number | null;
   price: number | null;
@@ -136,6 +142,32 @@ function tripDate(order: OrderRow): string | null {
   return order.completed_at ? toViennaIsoDate(order.completed_at) : null;
 }
 
+// Eine Ladung gehört in den Monat, in dem sie abgeladen wird: Entladedatum,
+// sonst Ladedatum, sonst Tag des Erledigens. In der Spalte "Datum" steht
+// trotzdem das Ladedatum (tripDate) — so will es der Chef.
+function monthDate(order: OrderRow): string | null {
+  if (order.unloading_date) return order.unloading_date;
+  if (order.loading_date) return order.loading_date;
+  return order.completed_at ? toViennaIsoDate(order.completed_at) : null;
+}
+
+const MONTH_NAMES = [
+  "Jänner", "Februar", "März", "April", "Mai", "Juni",
+  "Juli", "August", "September", "Oktober", "November", "Dezember",
+];
+
+/** Spaltenbuchstabe für eine Formel, z. B. 1 → "A", 27 → "AA". */
+function columnLetter(column: number): string {
+  let letters = "";
+  let n = column;
+  while (n > 0) {
+    const rest = (n - 1) % 26;
+    letters = String.fromCharCode(65 + rest) + letters;
+    n = Math.floor((n - 1) / 26);
+  }
+  return letters;
+}
+
 // Siehe export-tank-entries: mittags verankert, damit das Datum beim
 // Umrechnen in die Excel-Serienzahl nicht auf den Vortag kippt.
 function toExcelDate(isoDate: string): Date {
@@ -197,6 +229,7 @@ function buildBlocks(
     const trip: Trip = {
       orderNr: order.order_nr,
       date: tripDate(order),
+      month: (monthDate(order) ?? "").slice(0, 7),
       freightKm: order.freight_km,
       emptyKm: order.empty_km,
       price: prices.get(order.id) ?? null,
@@ -300,17 +333,20 @@ Deno.serve(async (req) => {
     }
   }
 
-  // Nur die Fahrten des gewählten Jahres, nach demselben Datum wie in der
-  // Liste (Ladedatum, sonst Entladedatum, sonst Tag des Erledigens).
+  // Nur die Fahrten des gewählten Jahres, nach dem Monat, in dem abgeladen
+  // wurde — eine Ladung vom 30.12. mit Abladung am 02.01. zählt ins neue Jahr.
   const yearPrefix = `${year}-`;
   const blocks = buildBlocks(
-    orders.filter((order) => tripDate(order)?.startsWith(yearPrefix)),
+    orders.filter((order) => monthDate(order)?.startsWith(yearPrefix)),
     prices,
     (platesResult.data ?? []) as PlateRow[],
   );
 
   const workbook = new ExcelJS.Workbook();
   workbook.created = new Date();
+  // Summen sind Formeln: Excel rechnet sie beim Öffnen frisch, auch wo
+  // ExcelJS keinen Wert mitspeichert (Summe 0).
+  workbook.calcProperties = { fullCalcOnLoad: true };
   const sheet = workbook.addWorksheet("Umsatzliste");
 
   const yellow: ExcelJS.Fill = {
@@ -319,10 +355,11 @@ Deno.serve(async (req) => {
     fgColor: { argb: "FFFFFF00" },
   };
 
+  // Spaltennummern in ExcelJS beginnen bei 1.
+  const blockCol = (index: number, offset: number) => index * BLOCK_WIDTH + 1 + offset;
+
   blocks.forEach((block, index) => {
-    // Spaltennummern in ExcelJS beginnen bei 1.
-    const first = index * BLOCK_WIDTH + 1;
-    const col = (offset: number) => first + offset;
+    const col = (offset: number) => blockCol(index, offset);
 
     COLUMN_WIDTHS.forEach((width, offset) => {
       sheet.getColumn(col(offset)).width = width;
@@ -337,41 +374,113 @@ Deno.serve(async (req) => {
       cell.value = header;
       cell.font = { italic: true, size: 9, color: { argb: "FF7F7F7F" } };
     });
-
-    block.komplett.forEach((trip, i) => {
-      const row = 3 + i;
-      if (trip.date) {
-        const cell = sheet.getCell(row, col(0));
-        cell.value = toExcelDate(trip.date);
-        cell.numFmt = "dd.mm.yyyy";
-      }
-      sheet.getCell(row, col(1)).value = trip.freightKm;
-      sheet.getCell(row, col(2)).value = trip.emptyKm;
-      const price = sheet.getCell(row, col(3));
-      price.value = trip.price;
-      price.numFmt = "#,##0.00";
-      sheet.getCell(row, col(4)).value = trip.direction || null;
-    });
-
-    // Gelb wie in der bisherigen Datei, auch in leeren Zellen neben den
-    // Fahrten — so ist die Beilader-Spalte als solche erkennbar, auch wenn
-    // es noch keinen Beilader gab.
-    const yellowRows = Math.max(block.komplett.length, block.beilader.length, 1);
-    for (let i = 0; i < yellowRows; i++) {
-      sheet.getCell(3 + i, col(5)).fill = yellow;
-    }
-
-    block.beilader.forEach((trip, i) => {
-      const cell = sheet.getCell(3 + i, col(5));
-      cell.value = trip.price;
-      cell.numFmt = "#,##0.00";
-      // Zum Beilader steht in der Liste nur der Betrag. Welcher Auftrag
-      // dahintersteht, zeigt die Notiz beim Darüberfahren mit der Maus.
-      cell.note = [`Auftrag ${trip.orderNr}`, trip.date ? toGermanDate(trip.date) : null]
-        .filter(Boolean)
-        .join(" · ");
-    });
   });
+
+  // Monat für Monat untereinander, nach jedem Monat die Summen und eine
+  // leere Zeile. Ein Monat steht bei allen LKW auf derselben Höhe — so lässt
+  // er sich quer über die LKW vergleichen; kürzere Blöcke bleiben unten leer.
+  const months = [
+    ...new Set(blocks.flatMap((block) => [...block.komplett, ...block.beilader].map((t) => t.month))),
+  ].sort();
+
+  const sumLine: Partial<ExcelJS.Borders> = { top: { style: "thin" } };
+  const total = (values: (number | null)[]) =>
+    roundCents(values.reduce<number>((sum, value) => sum + (value ?? 0), 0));
+
+  let row = 3;
+  for (const month of months) {
+    const perBlock = blocks.map((block) => ({
+      komplett: block.komplett.filter((trip) => trip.month === month),
+      beilader: block.beilader.filter((trip) => trip.month === month),
+    }));
+    const height = Math.max(
+      1,
+      ...perBlock.map((p) => Math.max(p.komplett.length, p.beilader.length)),
+    );
+    const firstRow = row;
+    const lastRow = row + height - 1;
+    const sumRow = lastRow + 1;
+    const totalRow = lastRow + 2;
+    const monthName = MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? month;
+
+    blocks.forEach((_, index) => {
+      const col = (offset: number) => blockCol(index, offset);
+      const { komplett, beilader } = perBlock[index];
+
+      komplett.forEach((trip, i) => {
+        const r = firstRow + i;
+        if (trip.date) {
+          const cell = sheet.getCell(r, col(0));
+          cell.value = toExcelDate(trip.date);
+          cell.numFmt = "dd.mm.yyyy";
+        }
+        sheet.getCell(r, col(1)).value = trip.freightKm;
+        sheet.getCell(r, col(2)).value = trip.emptyKm;
+        const price = sheet.getCell(r, col(3));
+        price.value = trip.price;
+        price.numFmt = "#,##0.00";
+        sheet.getCell(r, col(4)).value = trip.direction || null;
+      });
+
+      // Gelb wie in der bisherigen Datei, auch in leeren Zellen neben den
+      // Fahrten — so ist die Beilader-Spalte als solche erkennbar, auch wenn
+      // es noch keinen Beilader gab.
+      for (let r = firstRow; r <= sumRow; r++) {
+        sheet.getCell(r, col(5)).fill = yellow;
+      }
+
+      beilader.forEach((trip, i) => {
+        const cell = sheet.getCell(firstRow + i, col(5));
+        cell.value = trip.price;
+        cell.numFmt = "#,##0.00";
+        // Zum Beilader steht in der Liste nur der Betrag. Welcher Auftrag
+        // dahintersteht, zeigt die Notiz beim Darüberfahren mit der Maus.
+        cell.note = [`Auftrag ${trip.orderNr}`, trip.date ? toGermanDate(trip.date) : null]
+          .filter(Boolean)
+          .join(" · ");
+      });
+
+      // Summen als Formel: Ändert der Chef in Excel einen Wert, stimmen sie
+      // weiter. `result` ist der Wert, den Excel bis zum Neuberechnen zeigt.
+      const label = sheet.getCell(sumRow, col(0));
+      label.value = monthName;
+      label.font = { bold: true };
+      label.border = sumLine;
+
+      const sumCell = (offset: number, values: (number | null)[], money: boolean) => {
+        const letter = columnLetter(col(offset));
+        const cell = sheet.getCell(sumRow, col(offset));
+        cell.value = { formula: `SUM(${letter}${firstRow}:${letter}${lastRow})`, result: total(values) };
+        cell.font = { bold: true };
+        cell.border = sumLine;
+        if (money) cell.numFmt = "#,##0.00";
+      };
+      sumCell(1, komplett.map((t) => t.freightKm), false);
+      sumCell(2, komplett.map((t) => t.emptyKm), false);
+      sumCell(3, komplett.map((t) => t.price), true);
+      sheet.getCell(sumRow, col(4)).border = sumLine;
+      sumCell(5, beilader.map((t) => t.price), true);
+
+      // Gesamt = normale Fahrten + Beilader, unter der Preis-Spalte.
+      const totalLabel = sheet.getCell(totalRow, col(0));
+      totalLabel.value = "Gesamt";
+      totalLabel.font = { bold: true };
+      const priceLetter = columnLetter(col(3));
+      const beiladerLetter = columnLetter(col(5));
+      const totalCell = sheet.getCell(totalRow, col(3));
+      totalCell.value = {
+        formula: `${priceLetter}${sumRow}+${beiladerLetter}${sumRow}`,
+        result: roundCents(
+          total(komplett.map((t) => t.price)) + total(beilader.map((t) => t.price)),
+        ),
+      };
+      totalCell.numFmt = "#,##0.00";
+      totalCell.font = { bold: true };
+    });
+
+    // Eine Zeile frei bis zum nächsten Monat.
+    row = totalRow + 2;
+  }
 
   // Kennzeichen und Spaltenköpfe beim Scrollen stehen lassen.
   sheet.views = [{ state: "frozen", ySplit: 2 }];

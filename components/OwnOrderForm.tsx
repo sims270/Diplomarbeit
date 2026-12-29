@@ -28,7 +28,8 @@ import { EuroAmountInput } from '@/components/EuroAmountInput';
 import { useFormDraft } from '@/hooks/use-form-draft';
 import { useTranslation } from '@/hooks/use-translation';
 import { showAlert } from '@/lib/alert';
-import { cleanStops, hasInvalidDateRange } from '@/lib/extraStops';
+import { UnloadingStopDetails } from '@/components/UnloadingStopDetails';
+import { cleanStops, hasInvalidDateRange, pickStopCompany } from '@/lib/extraStops';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -128,14 +129,19 @@ export function OwnOrderForm({
   const [unloadingSites, setUnloadingSites] = useState<UnloadingSite[]>([]);
   const [activePicker, setActivePicker] = useState<PickerField | null>(null);
   const [companySearch, setCompanySearch] = useState('');
+  // Firmenliste für eine weitere Lade-/Entladestelle: deren Index, sonst null.
+  const [stopTarget, setStopTarget] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const hasExtraUnloading = form.extraUnloadingStops.length > 0;
 
   // "Neue Firma anlegen" aus der Liste: für welches Feld, mit welchem Namen.
   const [newCompanyFor, setNewCompanyFor] = useState<'loadingCompany' | 'clientCompany' | null>(
     null
   );
   const [newCompanyName, setNewCompanyName] = useState('');
-  const canCreateCompany = activePicker === 'loadingCompany' || activePicker === 'clientCompany';
+  // Bei weiteren Stellen nicht: Die neue Firma landete sonst bei der ersten.
+  const canCreateCompany =
+    stopTarget === null && (activePicker === 'loadingCompany' || activePicker === 'clientCompany');
   const startNewCompany = () => {
     setNewCompanyName(companySearch);
     setNewCompanyFor(activePicker as 'loadingCompany' | 'clientCompany');
@@ -238,8 +244,9 @@ export function OwnOrderForm({
         )
       : pickerCompanies;
 
-  const openPicker = (field: PickerField) => {
+  const openPicker = (field: PickerField, stopIndex: number | null = null) => {
     setCompanySearch('');
+    setStopTarget(stopIndex);
     setActivePicker(field);
     // Jedes Mal neu: Die Vorschläge hängen an der gerade eingetragenen
     // Ladefirma.
@@ -256,6 +263,11 @@ export function OwnOrderForm({
   // Entladestelle.
   const pickCompany = (option: PickerOption) => {
     const field = activePicker as PickerField;
+    if (stopTarget !== null) {
+      setForm((prev) => ({ ...prev, ...pickStopCompany(prev, field, stopTarget, option) }));
+      setActivePicker(null);
+      return;
+    }
     setForm((prev) => {
       const next = { ...prev, [field]: option.value };
       if (option.address && field === 'loadingCompany') {
@@ -456,31 +468,47 @@ export function OwnOrderForm({
         value={form.loadingAddress}
         onChangeText={set('loadingAddress')}
       />
-      <TextInput
-        placeholderTextColor={c.placeholder}
-        keyboardAppearance={scheme}
-        style={styles.input}
-        placeholder={t('chefOwnOrder', 'cargoDescriptionLabel')}
-        value={form.cargoDescription}
-        onChangeText={set('cargoDescription')}
-      />
+      {hasExtraUnloading ? (
+        <UnloadingStopDetails
+          reference={form.referenceNumber}
+          cargo={form.cargoDescription}
+          onChangeReference={set('referenceNumber')}
+          onChangeCargo={set('cargoDescription')}
+          unloadingStops={form.extraUnloadingStops}
+          onChangeUnloadingStops={(stops) =>
+            setForm((prev) => ({ ...prev, extraUnloadingStops: stops }))
+          }
+        />
+      ) : (
+        <TextInput
+          placeholderTextColor={c.placeholder}
+          keyboardAppearance={scheme}
+          style={styles.input}
+          placeholder={t('chefOwnOrder', 'cargoDescriptionLabel')}
+          value={form.cargoDescription}
+          onChangeText={set('cargoDescription')}
+        />
+      )}
       <PalletExchangeCheckbox
         checked={form.palletExchange}
         onChange={(checked) => setForm((prev) => ({ ...prev, palletExchange: checked }))}
       />
-      <TextInput
-        placeholderTextColor={c.placeholder}
-        keyboardAppearance={scheme}
-        style={styles.input}
-        placeholder={t('chefOwnOrder', 'referenceNumberLabel')}
-        value={form.referenceNumber}
-        onChangeText={set('referenceNumber')}
-      />
+      {!hasExtraUnloading && (
+        <TextInput
+          placeholderTextColor={c.placeholder}
+          keyboardAppearance={scheme}
+          style={styles.input}
+          placeholder={t('chefOwnOrder', 'referenceNumberLabel')}
+          value={form.referenceNumber}
+          onChangeText={set('referenceNumber')}
+        />
+      )}
       <ExtraStopsEditor
         kind="loading"
         firstCompany={form.loadingCompany}
         stops={form.extraLoadingStops}
         onChange={(stops) => setForm((prev) => ({ ...prev, extraLoadingStops: stops }))}
+        onPickCompany={(index) => openPicker('loadingCompany', index)}
       />
 
         </View>
@@ -538,6 +566,7 @@ export function OwnOrderForm({
         firstCompany={form.unloadingCompany}
         stops={form.extraUnloadingStops}
         onChange={(stops) => setForm((prev) => ({ ...prev, extraUnloadingStops: stops }))}
+        onPickCompany={(index) => openPicker('unloadingCompany', index)}
       />
 
         </View>
