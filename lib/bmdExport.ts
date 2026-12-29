@@ -189,9 +189,9 @@ export function buildBmdRows(
       skip('noCustomerAccount');
       continue;
     }
-    // BMD führt Belegnummern als Zahl: "05" → 5.
-    const belegnummer = invoice.belegnummer.trim();
-    if (!/^\d+$/.test(belegnummer)) {
+    // BMD führt Belegnummern als Zahl, ohne das Jahr: "837/2026" → 837, "05" → 5.
+    const belegnummer = /^(\d+)(?:\s*\/\s*\d{4})?$/.exec(invoice.belegnummer.trim())?.[1];
+    if (!belegnummer) {
       skip('invalidNumber');
       continue;
     }
