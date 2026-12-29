@@ -236,6 +236,10 @@ export default function InvoicesScreen() {
           <FluidPressable style={styles.templatesLink} onPress={() => router.push('/chef/invoice-templates')}>
             <Text style={styles.templatesLinkText}>{t('invoiceTemplates', 'link')}</Text>
           </FluidPressable>
+          {/* Ausgangsrechnungen als Buchungsdatei für BMD (app/chef/bmd-export.tsx). */}
+          <FluidPressable style={styles.templatesLink} onPress={() => router.push('/chef/bmd-export')}>
+            <Text style={styles.templatesLinkText}>{t('bmdExport', 'link')}</Text>
+          </FluidPressable>
         </View>
 
         {/* Pönale, Terminzuschlag, Material …: Rechnungen, die zu keinem Auftrag gehören. */}

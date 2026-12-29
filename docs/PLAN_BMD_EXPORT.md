@@ -1,6 +1,11 @@
 # Plan: BMD-Buchungsexport für Ausgangsrechnungen (CSV)
 
-Stand: 29.12.2026. Noch nicht umgesetzt.
+Stand: 29.12.2026. **Umgesetzt**, etwas anders als unten geplant: Die CSV baut die App selbst
+(`lib/bmdExport.ts`, `app/services/bmdExportService.ts`, Bildschirm `app/chef/bmd-export.tsx`),
+es gibt keine Edge Function. Datenbank: `supabase/migrations/20261230120000_bmd_export.sql`.
+Format nach der Beispieldatei aus BMD: Erlöse je LKW aufgeteilt (Tabelle `bmd_erloeskonten`),
+Buchungsdatum = Rechnungsdatum, Fremdaufträge auf 4000/4050, Drittland wird nicht exportiert.
+Der Text unten ist der ursprüngliche Plan.
 
 ## Worum es geht
 Das Unternehmen bucht die Ausgangsrechnungen an Kunden heute von Hand in **BMD NTCS**.
