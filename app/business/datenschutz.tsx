@@ -6,7 +6,8 @@ import { useTranslation } from "@/hooks/use-translation";
  * Datenschutzerklärung nach DSGVO. Beschrieben ist, was die Anwendung
  * tatsächlich verarbeitet: Konten und Rollen, Auftrags- und Fahrzeugdaten,
  * hochgeladene Dokumente sowie die lokale Speicherung der Einstellungen.
- * Es gibt keine Analyse- oder Werbedienste und keinen E-Mail-Versand.
+ * Es gibt keine Analyse- oder Werbedienste. E-Mails verschickt die Anwendung
+ * nur für die Bestätigungscodes bei der Anmeldung (über Gmail).
  */
 export default function DatenschutzScreen() {
   const { t } = useTranslation();
@@ -45,6 +46,7 @@ export default function DatenschutzScreen() {
       bullets: [
         "Ihre Einstellungen: Design (hell, dunkel, System), Sprache und ob Benachrichtigungen aktiv sind",
         "Ihre Anmeldung, damit Sie sich nicht bei jedem Start neu anmelden müssen",
+        "Eine zufällige Gerätekennung, damit Sie auf einem bestätigten Gerät 6 Monate lang keinen Code eingeben müssen",
       ],
     },
     {
@@ -52,6 +54,7 @@ export default function DatenschutzScreen() {
       paragraphs: [
         "Konten werden nicht selbst angelegt, sondern vom Unternehmen vergeben. Verarbeitet werden dabei Benutzername, eine daraus intern abgeleitete Kennung, das Passwort ausschließlich als nicht rückrechenbarer Hashwert sowie die Rolle (Disposition, Fahrer oder zeitlich begrenzter Zugang für fremde Fahrer).",
         "Zweck ist die Anmeldung und die Steuerung, wer welche Daten sehen darf. Rechtsgrundlage ist die Erfüllung des Nutzungsverhältnisses (Art. 6 Abs. 1 lit. b DSGVO) sowie unser berechtigtes Interesse an einem geschützten Zugang (Art. 6 Abs. 1 lit. f DSGVO).",
+        "Konten der Disposition und der eigenen Fahrerinnen und Fahrer sind zusätzlich durch einen Code per E-Mail geschützt. Dafür speichern wir die von Ihnen angegebene E-Mail-Adresse und verwenden sie ausschließlich für diese Codes. Sie wird gelöscht, sobald das Konto gelöscht oder die Bestätigung zurückgesetzt wird. Codes und Gerätekennungen speichern wir nur als Hashwert.",
       ],
     },
     {
@@ -82,6 +85,7 @@ export default function DatenschutzScreen() {
       bullets: [
         "Supabase (Datenbank, Anmeldung, Dateispeicher und Serverfunktionen). Die Daten liegen in einem Rechenzentrum innerhalb der Europäischen Union.",
         "Vercel (Auslieferung der Website). Die Auslieferung erfolgt über Server in der Europäischen Union. Da die Muttergesellschaft ihren Sitz in den USA hat, ist ein Zugriff aus einem Drittland nicht völlig auszuschließen; abgesichert wird dies über die Standardvertragsklauseln der EU-Kommission.",
+        "Google (Gmail, Versand der Bestätigungscodes). Übermittelt werden Ihre E-Mail-Adresse und der Code. Dabei kann es zu einer Verarbeitung in den USA kommen.",
       ],
     },
     {

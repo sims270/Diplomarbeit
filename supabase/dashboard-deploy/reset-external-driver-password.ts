@@ -215,14 +215,14 @@ async function verifyBoss(req: Request): Promise<VerifyBossResult> {
     global: { headers: { "x-audit-actor": caller.id } },
   });
 
-  let role: string | null;
-  try {
-    role = await getRole(adminClient, caller.id);
-  } catch (roleError) {
+  // app_role() mit dem JWT des Aufrufers statt eines Blicks in profiles: Nur so
+  // zählt auch die E-Mail-Bestätigung (20261229110000_enforce_mfa.sql). Der
+  // Service-Role-Schlüssel ginge daran vorbei.
+  const { data: role, error: roleError } = await callerClient.rpc("app_role");
+  if (roleError) {
     console.error("[verify-boss]", roleError);
     return { error: INTERNAL_ERROR_MESSAGE, status: 500 };
   }
-
   if (role !== "boss") {
     return { error: "Only a boss account can do this", status: 403 };
   }

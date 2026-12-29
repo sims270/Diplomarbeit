@@ -30,7 +30,7 @@ export default function ChefAccountScreen() {
   const { c, scheme } = useAppTheme();
   const router = useRouter();
   const { t } = useTranslation();
-  const { user, isOfflineMode } = useAuth();
+  const { user, isOfflineMode, refreshMfa } = useAuth();
 
   const [name, setName] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
@@ -89,6 +89,9 @@ export default function ChefAccountScreen() {
             : undefined
       );
     } finally {
+      // Die Prüfung des alten Passworts erzeugt eine neue Sitzung. Sie muss
+      // über das gemerkte Gerät bestätigt werden, sonst wären alle Listen leer.
+      await refreshMfa().catch(() => {});
       setBusy(null);
     }
   };

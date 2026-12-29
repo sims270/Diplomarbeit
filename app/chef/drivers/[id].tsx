@@ -4,6 +4,7 @@ import {
   getActiveVehicles,
   type Vehicle,
 } from '@/app/services/licensePlateService';
+import { getMfaEmails, resetMfa } from '@/app/services/mfaService';
 import { BlurSurface } from '@/components/fluid/BlurSurface';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
 import { Header } from '@/components/header';
@@ -48,6 +49,10 @@ export default function EditDriverScreen() {
   const [isPlatePickerOpen, setIsPlatePickerOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  // Bestätigte E-Mail (Anmeldung mit Code). undefined = noch nicht geladen
+  // oder nicht ermittelbar, dann fehlt der Abschnitt.
+  const [mfaEmail, setMfaEmail] = useState<string | null | undefined>(undefined);
+  const [isResettingMfa, setIsResettingMfa] = useState(false);
 
   useEffect(() => {
     // Fehlschlag heißt hier nur: keine Auswahl. Benutzername und Passwort
@@ -56,6 +61,12 @@ export default function EditDriverScreen() {
       .then(setVehicles)
       .catch(() => setVehicles([]));
   }, []);
+
+  useEffect(() => {
+    getMfaEmails()
+      .then((emails) => setMfaEmail(emails.get(driverId) ?? null))
+      .catch(() => setMfaEmail(undefined));
+  }, [driverId]);
 
   const selectedVehicle = vehicles.find((vehicle) => vehicle.plate === licensePlate);
 
@@ -104,6 +115,26 @@ export default function EditDriverScreen() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleMfaReset = () => {
+    showConfirm(
+      t('mfa', 'resetTitle'),
+      t('mfa', 'resetMessage').replace('{username}', params.username || t('common', 'unknown')),
+      async () => {
+        setIsResettingMfa(true);
+        try {
+          await resetMfa(driverId);
+          setMfaEmail(null);
+          showToast(t('mfa', 'resetDone'));
+        } catch {
+          showAlert(t('common', 'error'), t('mfa', 'resetFailed'));
+        } finally {
+          setIsResettingMfa(false);
+        }
+      },
+      { destructive: true, confirmText: t('mfa', 'resetConfirm') }
+    );
   };
 
   const handleDelete = () => {
@@ -204,6 +235,27 @@ export default function EditDriverScreen() {
             )}
           </FluidPressable>
         </View>
+
+        {mfaEmail !== undefined && (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>{t('mfa', 'title')}</Text>
+            <Text style={styles.label}>{t('mfa', 'emailLabel')}</Text>
+            <Text style={styles.mfaEmail}>{mfaEmail ?? t('mfa', 'emailNone')}</Text>
+            {mfaEmail !== null && (
+              <FluidPressable
+                style={[styles.mfaResetButton, isResettingMfa && styles.buttonDisabled]}
+                onPress={handleMfaReset}
+                disabled={isResettingMfa}
+              >
+                {isResettingMfa ? (
+                  <ActivityIndicator color={c.tint} />
+                ) : (
+                  <Text style={styles.deleteButtonText}>{t('mfa', 'resetButton')}</Text>
+                )}
+              </FluidPressable>
+            )}
+          </View>
+        )}
 
         <FluidPressable
           style={[styles.deleteButton, (isSaving || isDeleting) && styles.buttonDisabled]}
@@ -347,6 +399,14 @@ const createStyles = (theme: AppTheme) => {
       marginTop: Spacing.xs,
     },
     saveButtonText: u.primaryButtonText,
+    mfaEmail: {
+      ...Typography.body,
+      color: c.text,
+    },
+    mfaResetButton: {
+      ...u.tintedButton,
+      marginTop: Spacing.sm,
+    },
     deleteButton: {
       ...u.tintedButton,
       marginTop: Spacing.md,

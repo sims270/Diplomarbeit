@@ -10,6 +10,7 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, TextInput } from "react-native";
 import { homeRouteFor, useAuth } from "../context/AuthContext";
+import { MfaStep } from '@/components/MfaStep';
 import { PasswordInput } from '@/components/PasswordInput';
 
 export default function LoginScreen() {
@@ -17,7 +18,7 @@ export default function LoginScreen() {
   const { c, scheme } = useAppTheme();
   const colorScheme = useColorScheme();
   const router = useRouter();
-  const { login, isLoading, isAuthenticated, user } = useAuth();
+  const { login, isLoading, isAuthenticated, user, mfaChallenge } = useAuth();
   const { t } = useTranslation();
 
   const [username, setUsername] = useState("");
@@ -84,6 +85,16 @@ export default function LoginScreen() {
       router.replace(homeRouteFor(user.role));
     }
   }, [isLoading, isAuthenticated, user, router]);
+
+  if (mfaChallenge) {
+    return (
+      <ThemedView style={styles.container}>
+        <ThemedView style={styles.contentContainer}>
+          <MfaStep {...mfaChallenge} />
+        </ThemedView>
+      </ThemedView>
+    );
+  }
 
   return (
     <ThemedView style={styles.container}>

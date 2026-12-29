@@ -9,6 +9,7 @@ import {
   resetBossPassword,
   type Boss,
 } from '@/app/services/bossService';
+import { getMfaEmails, resetMfa } from '@/app/services/mfaService';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { BlurSurface } from '@/components/fluid/BlurSurface';
 import { FluidPressable } from '@/components/fluid/FluidPressable';
@@ -49,6 +50,8 @@ export default function ChefBossesScreen() {
   const { isOfflineMode } = useAuth();
 
   const [bosses, setBosses] = useState<Boss[]>([]);
+  // Bestätigte E-Mail je Konto (Anmeldung mit Code).
+  const [mfaEmails, setMfaEmails] = useState<Map<string, string>>(new Map());
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -75,7 +78,13 @@ export default function ChefBossesScreen() {
     }
 
     try {
-      setBosses(await getBosses());
+      const [list, emails] = await Promise.all([
+        getBosses(),
+        // Nur eine Zusatzangabe: Ohne sie bleibt die Liste trotzdem benutzbar.
+        getMfaEmails().catch(() => new Map<string, string>()),
+      ]);
+      setBosses(list);
+      setMfaEmails(emails);
     } catch {
       setLoadError(true);
     } finally {
@@ -158,6 +167,26 @@ export default function ChefBossesScreen() {
     }
   };
 
+  const handleMfaReset = (boss: Boss) => {
+    showConfirm(
+      t('mfa', 'resetTitle'),
+      t('mfa', 'resetMessage').replace('{username}', boss.username),
+      async () => {
+        setBusy(true);
+        try {
+          await resetMfa(boss.id);
+          load();
+          showToast(t('mfa', 'resetDone'));
+        } catch {
+          showAlert(t('common', 'error'), t('mfa', 'resetFailed'));
+        } finally {
+          setBusy(false);
+        }
+      },
+      { destructive: true, confirmText: t('mfa', 'resetConfirm') }
+    );
+  };
+
   const handleDelete = (boss: Boss) => {
     showConfirm(
       t('chefBosses', 'deleteTitle'),
@@ -233,6 +262,9 @@ export default function ChefBossesScreen() {
                   <Text style={styles.bossMeta}>
                     {t('chefBosses', 'createdAt')} {isoToGerman(item.createdAt.slice(0, 10))}
                   </Text>
+                  <Text style={styles.bossMeta}>
+                    {t('mfa', 'emailLabel')}: {mfaEmails.get(item.id) ?? t('mfa', 'emailNone')}
+                  </Text>
                 </View>
 
                 {/* Das eigene Konto lässt sich hier nicht löschen — sonst
@@ -251,6 +283,15 @@ export default function ChefBossesScreen() {
                         {t('chefBosses', 'resetPasswordButton')}
                       </Text>
                     </FluidPressable>
+                    {mfaEmails.has(item.id) && (
+                      <FluidPressable
+                        style={[styles.secondaryButton, busy && styles.buttonDisabled]}
+                        onPress={() => handleMfaReset(item)}
+                        disabled={busy}
+                      >
+                        <Text style={styles.secondaryButtonText}>{t('mfa', 'resetButton')}</Text>
+                      </FluidPressable>
+                    )}
                     <FluidPressable
                       style={[styles.deleteButton, busy && styles.buttonDisabled]}
                       onPress={() => handleDelete(item)}

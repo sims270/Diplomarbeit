@@ -86,23 +86,6 @@ interface VerifyBossResult {
   status?: number;
 }
 
-// Die Rolle eines Kontos aus public.profiles
-// (supabase/migrations/20260915110000_create_profiles.sql). Nicht aus dem
-// user_metadata: das kann jeder Nutzer selbst ändern.
-async function getRole(
-  adminClient: SupabaseClient,
-  userId: string
-): Promise<string | null> {
-  const { data, error } = await adminClient
-    .from("profiles")
-    .select("role")
-    .eq("id", userId)
-    .maybeSingle();
-
-  if (error) throw new Error(error.message);
-  return (data?.role as string | undefined) ?? null;
-}
-
 // Confirms the request carries a valid session for a "boss" account, then
 // hands back an admin client (service_role) for the caller to use. The
 // service_role key never leaves this server-side runtime.
@@ -137,14 +120,14 @@ async function verifyBoss(req: Request): Promise<VerifyBossResult> {
     global: { headers: { "x-audit-actor": caller.id } },
   });
 
-  let role: string | null;
-  try {
-    role = await getRole(adminClient, caller.id);
-  } catch (roleError) {
+  // app_role() mit dem JWT des Aufrufers statt eines Blicks in profiles: Nur so
+  // zählt auch die E-Mail-Bestätigung (20261229110000_enforce_mfa.sql). Der
+  // Service-Role-Schlüssel ginge daran vorbei.
+  const { data: role, error: roleError } = await callerClient.rpc("app_role");
+  if (roleError) {
     console.error("[verify-boss]", roleError);
     return { error: INTERNAL_ERROR_MESSAGE, status: 500 };
   }
-
   if (role !== "boss") {
     return { error: "Only a boss account can do this", status: 403 };
   }

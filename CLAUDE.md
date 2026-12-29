@@ -24,6 +24,13 @@ Fuhrunternehmen — Aufträge, Fahrer, Fuhrpark, Tankliste, Rechnungen, plus
 - Login per Benutzername: wird zu synthetischer E-Mail
   `<name>@accounts.translogpro.internal` — `lib/username.ts` und
   `supabase/functions/_shared/email.ts` müssen identisch bleiben.
+- E-Mail-Bestätigung (MFA) für `boss` und `driver`: Code per E-Mail, Gerät gilt 6 Monate.
+  Erzwungen in `public.app_role()`: ohne bestätigte Sitzung (`mfa_sessions`) keine Rolle.
+  App: `app/services/mfaService.ts`, `components/MfaStep.tsx`; Versand über Gmail in
+  `_shared/mfa.ts`, Secrets `GMAIL_USER` und `GMAIL_APP_PASSWORD` je Projekt.
+  `security definer`-Funktionen für Chef oder Fahrer müssen `app_role()` prüfen,
+  `auth.uid()` allein umgeht die Bestätigung. Dasselbe gilt für die Rolle aus `profiles`.
+  Notfall-Reset per SQL: Kopf von `20261229100000_mfa_email.sql`.
 - Offline-Fallback (`lib/offlineFallback.ts`), wenn Supabase unerreichbar ist;
   dann kein JWT → Edge Functions funktionieren nicht.
 

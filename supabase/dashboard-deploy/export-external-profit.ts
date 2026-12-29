@@ -84,19 +84,15 @@ async function verifyBoss(req: Request): Promise<VerifyBossResult> {
     global: { headers: { "x-audit-actor": caller.id } },
   });
 
-  // Die Rolle aus public.profiles, nicht aus dem user_metadata — das kann
-  // jeder Nutzer selbst ändern.
-  const { data: profile, error: profileError } = await adminClient
-    .from("profiles")
-    .select("role")
-    .eq("id", caller.id)
-    .maybeSingle();
-
-  if (profileError) {
-    console.error("[verify-boss]", profileError);
+  // app_role() mit dem JWT des Aufrufers statt eines Blicks in profiles: Nur so
+  // zählt auch die E-Mail-Bestätigung (20261229110000_enforce_mfa.sql). Der
+  // Service-Role-Schlüssel ginge daran vorbei.
+  const { data: role, error: roleError } = await callerClient.rpc("app_role");
+  if (roleError) {
+    console.error("[verify-boss]", roleError);
     return { error: INTERNAL_ERROR_MESSAGE, status: 500 };
   }
-  if (profile?.role !== "boss") {
+  if (role !== "boss") {
     return { error: "Only a boss account can do this", status: 403 };
   }
 

@@ -1,10 +1,12 @@
 import type { Session } from "@supabase/supabase-js";
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
 } from "react";
+import { AppState } from "react-native";
 import {
   buildOfflineUser,
   isOfflineFallbackConfigured,
@@ -12,6 +14,7 @@ import {
 } from "../../lib/offlineFallback";
 import { authStorage, supabase } from "../../lib/supabase";
 import { emailToUsername, usernameToEmail } from "../../lib/username";
+import { loadMfaStatus, type MfaStatus } from "../services/mfaService";
 
 // Schlüssel der lokal gespeicherten Offline-Sitzung. Bewusst getrennt von
 // Supabases eigenem Session-Storage, damit beide sich nie ins Gehege kommen.
@@ -103,6 +106,11 @@ interface AuthContextType {
   // gültiges JWT existiert. Alles, was serverseitig geprüft wird (die
   // Fahrerverwaltung), funktioniert in diesem Zustand nicht.
   isOfflineMode: boolean;
+  // Passwort stimmt, aber dieses Gerät ist noch nicht per E-Mail bestätigt.
+  // `user` bleibt so lange leer, die Layouts lassen also niemanden durch.
+  mfaChallenge: { userId: string; maskedEmail: string | null } | null;
+  // Stand der Bestätigung neu laden (nach dem Code oder einer neuen Sitzung).
+  refreshMfa: () => Promise<void>;
   login: (username: string, password: string) => Promise<AuthResult>;
   logout: () => Promise<void>;
 }
@@ -145,6 +153,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     userId: string;
     role: UserRole | null;
     licensePlate: string;
+    mfa: MfaStatus | null;
   } | null>(null);
 
   const sessionUserId = session?.user?.id ?? null;
@@ -152,13 +161,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   // Eigener Effekt statt im onAuthStateChange-Callback: supabase-js warnt
   // davor, dort weitere Supabase-Aufrufe abzuwarten.
   useEffect(() => {
-    if (!sessionUserId) return;
+    if (!sessionUserId) {
+      // Nicht aufheben: Meldet sich dasselbe Konto wieder an, ist das eine neue
+      // Sitzung, deren E-Mail-Bestätigung neu geprüft werden muss.
+      setLoadedRole(null);
+      return;
+    }
     let isActive = true;
 
-    fetchProfile(sessionUserId)
-      .then(({ role, licensePlate }) => {
+    Promise.all([fetchProfile(sessionUserId), loadMfaStatus(sessionUserId)])
+      .then(([{ role, licensePlate }, mfa]) => {
         if (!isActive) return;
-        setLoadedRole({ userId: sessionUserId, role, licensePlate });
+        setLoadedRole({ userId: sessionUserId, role, licensePlate, mfa });
         // Angemeldet, aber ohne Rolle: abmelden, sonst hinge das Konto in
         // einem Zustand fest, in dem es weder hinein noch zum Login kommt.
         if (!role) supabase.auth.signOut();
@@ -166,13 +180,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       .catch(() => {
         // Rolle nicht lesbar (etwa kein Netz): kein Zugang, aber auch kein
         // Abmelden — beim nächsten Start wird es erneut versucht.
-        if (isActive) setLoadedRole({ userId: sessionUserId, role: null, licensePlate: "" });
+        if (isActive) setLoadedRole({ userId: sessionUserId, role: null, licensePlate: "", mfa: null });
       });
 
     return () => {
       isActive = false;
     };
   }, [sessionUserId]);
+
+  const refreshMfa = useCallback(async () => {
+    if (!sessionUserId) return;
+    const mfa = await loadMfaStatus(sessionUserId);
+    setLoadedRole((current) =>
+      current?.userId === sessionUserId ? { ...current, mfa } : current
+    );
+  }, [sessionUserId]);
+
+  // Die 6 Monate können ablaufen oder der Chef kann zurücksetzen, während die
+  // App offen ist. Ohne diese Prüfung stünde man vor leeren Listen.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      // Kein Netz: Stand behalten, die Daten schützt ohnehin die Datenbank.
+      if (state === "active") refreshMfa().catch(() => {});
+    });
+    return () => subscription.remove();
+  }, [refreshMfa]);
 
   const isRoleLoading = !!sessionUserId && loadedRole?.userId !== sessionUserId;
   const role = sessionUserId && loadedRole?.userId === sessionUserId ? loadedRole.role : null;
@@ -300,7 +332,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  const sessionUser = toAppUser(session, role, licensePlate);
+  const mfa = role ? loadedRole?.mfa : null;
+  const needsMfa = !!mfa?.required && !mfa.verified;
+  const mfaChallenge =
+    sessionUserId && needsMfa
+      ? { userId: sessionUserId, maskedEmail: mfa.maskedEmail }
+      : null;
+  const sessionUser = needsMfa ? null : toAppUser(session, role, licensePlate);
 
   return (
     <AuthContext.Provider
@@ -310,6 +348,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         isAuthenticated: !!sessionUser || !!offlineUser,
         isLoading: isLoading || isRoleLoading,
         isOfflineMode: !session && !!offlineUser,
+        mfaChallenge,
+        refreshMfa,
         login,
         logout,
       }}
