@@ -201,6 +201,9 @@ const PRIMARY = "FF9B2321";
 const PRIMARY_SOFT = "FFF6DEDD";
 const GRAY = "FFF2F2F2";
 const EURO = '"€" #,##0.00';
+// Die ganze Liste in einer Schriftgröße. Kein shrinkToFit: Excel hat damit lange
+// Ortsnamen auf 9 oder 10 pt verkleinert, stattdessen wird umgebrochen.
+const FONT_SIZE = 11;
 
 const thin = { style: "thin" as const, color: { argb: "FFBFBFBF" } };
 const thick = { style: "medium" as const, color: { argb: PRIMARY } };
@@ -420,7 +423,7 @@ function addHeader(sheet: ExcelJS.Worksheet, monday: string): void {
 
   const style = (cell: ExcelJS.Cell, value: string) => {
     cell.value = value;
-    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    cell.font = { bold: true, size: FONT_SIZE, color: { argb: "FFFFFFFF" } };
     cell.fill = solid(PRIMARY);
     cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
     cell.border = { top: thick, bottom: thick, left: thin, right: thin };
@@ -457,12 +460,14 @@ function addTruckBlock(
 
       const from = sheet.getCell(row, fromColumn);
       from.value = stops[line * 2]?.place ?? null;
-      from.alignment = { vertical: "middle", horizontal: "left", shrinkToFit: true };
+      from.font = { size: FONT_SIZE };
+      from.alignment = { vertical: "middle", horizontal: "left", wrapText: true };
       from.border = { top, left: day === 0 ? thick : thin };
 
       const to = sheet.getCell(row, toColumn);
       to.value = stops[line * 2 + 1]?.place ?? null;
-      to.alignment = { vertical: "middle", horizontal: "right", shrinkToFit: true };
+      to.font = { size: FONT_SIZE };
+      to.alignment = { vertical: "middle", horizontal: "right", wrapText: true };
       to.border = { top, right: thin };
     }
 
@@ -473,7 +478,7 @@ function addTruckBlock(
     const price = sheet.getCell(sumRow, fromColumn);
     price.value = daySum;
     price.numFmt = EURO;
-    price.font = { bold: true };
+    price.font = { bold: true, size: FONT_SIZE };
     price.fill = solid(GRAY);
     price.alignment = { vertical: "middle", horizontal: "left" };
     price.border = {
@@ -488,20 +493,21 @@ function addTruckBlock(
   for (let row = firstRow; row < sumRow; row++) {
     const cell = sheet.getCell(row, PLATE_COLUMN);
     cell.fill = solid(GRAY);
-    cell.alignment = { vertical: "middle", horizontal: "left", indent: 1, shrinkToFit: true };
+    cell.font = { size: FONT_SIZE };
+    cell.alignment = { vertical: "middle", horizontal: "left", indent: 1, wrapText: true };
     cell.border = { top: row === firstRow ? thick : undefined, left: thick, right: thick };
   }
 
   const plate = sheet.getCell(firstRow, PLATE_COLUMN);
   plate.value = truck.name;
-  plate.font = { bold: true };
+  plate.font = { bold: true, size: FONT_SIZE };
   sheet.getCell(firstRow + 1, PLATE_COLUMN).value = [...truck.drivers].join(", ") || null;
 
   const sum = roundCents(weekSum);
   const total = sheet.getCell(sumRow, PLATE_COLUMN);
   total.value = { formula: `SUM(A${sumRow}:N${sumRow})`, result: sum };
   total.numFmt = EURO;
-  total.font = { bold: true, color: { argb: PRIMARY } };
+  total.font = { bold: true, size: FONT_SIZE, color: { argb: PRIMARY } };
   total.fill = solid(PRIMARY_SOFT);
   total.alignment = { vertical: "middle", horizontal: "right" };
   total.border = { top: thin, bottom: thick, left: thick, right: thick };
@@ -535,7 +541,7 @@ function addWeekSheet(workbook: ExcelJS.Workbook, week: Week, trucks: Truck[]): 
 
   const label = sheet.getCell(totalRow, PLATE_COLUMN - 2);
   label.value = "LKW Ges.";
-  label.font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+  label.font = { bold: true, size: FONT_SIZE, color: { argb: "FFFFFFFF" } };
   label.fill = solid(PRIMARY);
   label.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
   label.border = { top: thick, bottom: thick, left: thick, right: thick };
@@ -547,7 +553,7 @@ function addWeekSheet(workbook: ExcelJS.Workbook, week: Week, trucks: Truck[]): 
     result: roundCents(sums.reduce((a, b) => a + b.sum, 0)),
   };
   total.numFmt = EURO;
-  total.font = { bold: true, size: 12, color: { argb: PRIMARY } };
+  total.font = { bold: true, size: FONT_SIZE, color: { argb: PRIMARY } };
   total.fill = solid(PRIMARY_SOFT);
   total.alignment = { vertical: "middle", horizontal: "right" };
   total.border = { top: thick, bottom: thick, left: thick, right: thick };
